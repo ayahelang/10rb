@@ -34,7 +34,13 @@
       );
     }
     if (!list.length) {
-      elCatalog.innerHTML = '<div class="empty"><p>Belum ada produk tersedia untuk tanggal ini.</p><p style="font-size:0.9rem;">Coba ganti tanggal atau refresh nanti.</p></div>';
+      const d = elDate ? elDate.value : '';
+      elCatalog.innerHTML = '<div class="empty" style="grid-column:1/-1;text-align:center;padding:2rem 1rem;">'
+        + '<p><strong>Belum ada produk untuk tanggal ini' + (d ? ' (' + d + ')' : '') + '.</strong></p>'
+        + '<p style="font-size:0.9rem;max-width:420px;margin:0.5rem auto;color:var(--muted);">'
+        + 'Produk baru harus disetujui admin toko dulu sebelum tampil di katalog. '
+        + 'Pastikan tanggal pasar produk sama dengan tanggal yang dipilih, lalu klik Refresh.'
+        + '</p></div>';
       return;
     }
     elCatalog.innerHTML = list.map(p => {
@@ -42,22 +48,29 @@
       const price = Number(p.price) || 10000;
       const orig = Number(p.original_price) || price;
       const dropped = price < orig;
+      const soldOut = remaining <= 0;
       const img = p.photo_url || 'assets/placeholder.svg';
+      const badges = [
+        dropped ? '<span class="badge badge-danger">Turun Harga</span>' : '',
+        soldOut ? '<span class="badge badge-soldout">Habis</span>' : ''
+      ].filter(Boolean).join(' ');
       return `
         <article class="card">
           <img class="card-img" src="${img}" alt="${escapeHtml(p.name)}" loading="lazy" onerror="this.src='assets/placeholder.svg'" />
           <div class="card-body">
             <div class="card-title">${escapeHtml(p.name)}</div>
             <div class="card-meta">
-              ${escapeHtml(p.supplier_name || 'Penitip')} · Sisa ${remaining}
-              ${dropped ? '<span class="badge badge-danger">Turun Harga</span>' : ''}
+              ${escapeHtml(p.supplier_name || 'Penitip')} · Sisa ${Math.max(0, remaining)}
+              ${badges}
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <div class="price-row">
               <div>
                 <span class="price ${dropped ? 'dropped' : ''}">${Utils.formatRp(price)}</span>
                 ${dropped ? `<small style="text-decoration:line-through;color:var(--muted);margin-left:0.35rem;">${Utils.formatRp(orig)}</small>` : ''}
               </div>
-              <button type="button" class="btn btn-primary btn-sm" data-id="${p.id}">Pre-Order</button>
+              ${soldOut
+                ? '<button type="button" class="btn btn-sm" disabled style="opacity:0.6;">Habis</button>'
+                : `<button type="button" class="btn btn-primary btn-sm" data-id="${p.id}">Pre-Order</button>`}
             </div>
           </div>
         </article>`;

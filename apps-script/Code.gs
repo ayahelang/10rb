@@ -137,13 +137,52 @@ function verifyToken(token) {
 }
 
 // ============== HELPERS ==============
+/** Normalize any date-like value to YYYY-MM-DD string */
+function toDateStr(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) {
+    try {
+      return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    } catch (e) {
+      const y = v.getFullYear();
+      const m = ('0' + (v.getMonth() + 1)).slice(-2);
+      const d = ('0' + v.getDate()).slice(-2);
+      return y + '-' + m + '-' + d;
+    }
+  }
+  const s = String(v).trim();
+  // already YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  // ISO datetime
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (m) return m[1];
+  // try parse
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) {
+    const y = dt.getFullYear();
+    const mo = ('0' + (dt.getMonth() + 1)).slice(-2);
+    const da = ('0' + dt.getDate()).slice(-2);
+    return y + '-' + mo + '-' + da;
+  }
+  return s;
+}
+
 function sheetToObjects(sheet) {
   const data = sheet.getDataRange().getValues();
   if (data.length < 2) return [];
   const headers = data[0];
+  const dateCols = { sale_date: 1, created_at: 0, updated_at: 0, sold_at: 0 };
   return data.slice(1).map(row => {
     const obj = {};
-    headers.forEach((h, i) => obj[h] = row[i]);
+    headers.forEach((h, i) => {
+      let val = row[i];
+      if (h === 'sale_date' || (val && Object.prototype.toString.call(val) === '[object Date]')) {
+        // always normalize pure date fields; for timestamps keep ISO if datetime column
+        if (h === 'sale_date') val = toDateStr(val);
+        else if (Object.prototype.toString.call(val) === '[object Date]') val = val.toISOString();
+      }
+      obj[h] = val;
+    });
     return obj;
   });
 }
@@ -301,19 +340,21 @@ function handleProducts(body, user) {
   const isAdmin = isFullAdmin(user);
   const wantAll = body.all === 'true' || body.all === true;
 
+  const filterDate = body.date ? toDateStr(body.date) : '';
+
   products = products.filter(p => {
     if (body.supplier_id && p.supplier_id !== body.supplier_id) return false;
-    if (body.date && p.sale_date !== body.date) return false;
+    const pDate = toDateStr(p.sale_date);
+    if (filterDate && pDate !== filterDate) return false;
 
     // Full admin requesting all: include pending etc.
     if (isAdmin && wantAll) return true;
     // Sales can see approved for input
     if (canSell(user) && wantAll && (p.status === 'approved' || p.status === 'partial')) return true;
 
-    // Public / catalog: only approved or partial
+    // Public / catalog: approved or partial (include sold-out so user sees "habis")
     if (p.status !== 'approved' && p.status !== 'partial') return false;
-    const remaining = (Number(p.qty_approved) || 0) - (Number(p.qty_sold) || 0);
-    return remaining > 0 || wantAll;
+    return true;
   });
 
   // attach supplier name; NEVER expose cost_price to non-owner

@@ -240,8 +240,13 @@ tr:hover td { background: #fff7f7; }
 .toast {
   position: fixed;
   bottom: 1.5rem;
-  left: 50%;
-  transform: translateX(-50%) translateY(100px);
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  width: max-content;
+  max-width: min(92vw, 420px);
+  transform: translateY(120%);
   background: #1f2937;
   color: #fff;
   padding: 0.75rem 1.25rem;
@@ -249,11 +254,16 @@ tr:hover td { background: #fff7f7; }
   font-size: 0.9rem;
   z-index: 9999;
   opacity: 0;
-  transition: transform 0.3s, opacity 0.3s;
-  max-width: 90vw;
+  transition: transform 0.3s ease, opacity 0.3s ease;
   text-align: center;
+  box-sizing: border-box;
+  pointer-events: none;
 }
-.toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+.toast.show {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
 .toast.success { background: var(--success); }
 .toast.error { background: var(--danger); }
 
@@ -457,3 +467,11 @@ th[data-sort]:hover { background: #ffe4e6; }
 .guide-box h3 { margin: 1.25rem 0 0.5rem; font-size: 1.05rem; }
 .guide-box ul { padding-left: 1.25rem; margin: 0.35rem 0 0.75rem; }
 .guide-box li { margin-bottom: 0.35rem; }
+
+/* Catalog polish */
+#catalog.grid { align-items: stretch; }
+#catalog .card { display: flex; flex-direction: column; height: 100%; }
+#catalog .card-body { display: flex; flex-direction: column; flex: 1; }
+#catalog .card-body .price-row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.badge-soldout { background: #e5e7eb; color: #4b5563; }
+.badge-soon { background: #dbeafe; color: #1e40af; }

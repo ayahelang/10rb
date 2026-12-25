@@ -88,6 +88,15 @@ const Api = {
   notifications() {
     return this.call('notifications');
   },
+  listPhotos() {
+    return this.call('listphotos');
+  },
+  deletePhotos(fileIds) {
+    return this.call('deletephotos', { fileIds });
+  },
+  updateProduct(data) {
+    return this.call('updateproduct', data);
+  },
   ping() {
     return this.call('ping');
   }

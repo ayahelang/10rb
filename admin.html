@@ -31,14 +31,15 @@
       <div class="stat-card"><div class="value" id="st-products">-</div><div class="label">Produk</div></div>
     </div>
 
-    <div class="tabs">
+    <div class="tabs" id="main-tabs">
       <button type="button" class="tab active" data-tab="sales">Input Penjualan</button>
-      <button type="button" class="tab" data-tab="approve">Approval</button>
-      <button type="button" class="tab" data-tab="users">Kelola Akun</button>
+      <button type="button" class="tab tab-fulladmin" data-tab="approve">Approval</button>
+      <button type="button" class="tab tab-fulladmin" data-tab="users">Kelola Akun</button>
+      <button type="button" class="tab tab-fulladmin" data-tab="photos">Kelola Foto</button>
+      <button type="button" class="tab" data-tab="profile">Profil Saya</button>
       <button type="button" class="tab" data-tab="notif">Notifikasi</button>
     </div>
 
-    <!-- Sales tab -->
     <div id="tab-sales">
       <div class="card" style="padding:1.25rem;margin-bottom:1rem;">
         <h3 style="margin-bottom:1rem;color:var(--primary);">Catat Penjualan</h3>
@@ -63,12 +64,11 @@
           <input type="text" id="sale-note" class="form-control" />
         </div>
         <button type="button" class="btn btn-primary" id="btn-sale">Simpan Penjualan</button>
-        <p style="font-size:0.85rem;color:var(--muted);margin-top:0.75rem;">Tips: ketik di kotak pencarian atau pilih penitip dulu agar daftar produk lebih pendek. Scanner barcode bisa langsung diketik di kotak pencarian.</p>
+        <p class="hint">Tips: ketik di kotak pencarian atau pilih penitip dulu. Scanner barcode: fokus di pencarian lalu scan + Enter.</p>
       </div>
       <div id="sale-info" style="font-size:0.9rem;color:var(--muted);"></div>
     </div>
 
-    <!-- Approve tab -->
     <div id="tab-approve" style="display:none;">
       <div class="table-wrap">
         <table>
@@ -89,8 +89,10 @@
       </div>
     </div>
 
-    <!-- Users tab -->
     <div id="tab-users" style="display:none;">
+      <div style="margin-bottom:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" id="btn-add-user">+ Tambah Akun</button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -108,15 +110,57 @@
           </tbody>
         </table>
       </div>
+      <p class="hint" style="margin-top:0.75rem;">
+        Role: <strong>admin</strong> = akses penuh · <strong>sales</strong> = hanya input penjualan · <strong>supplier</strong> = penitip
+      </p>
     </div>
 
-    <!-- Notif tab -->
+    <div id="tab-photos" style="display:none;">
+      <div style="margin-bottom:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn btn-outline" id="btn-photos-refresh">↻ Muat Ulang</button>
+        <button type="button" class="btn btn-primary" id="btn-photos-delete" disabled>Hapus yang dipilih</button>
+        <button type="button" class="btn btn-outline" id="btn-photos-unused">Pilih semua tidak terpakai</button>
+      </div>
+      <p class="hint">Hapus foto lama yang tidak dipakai di katalog agar Google Drive tidak penuh.</p>
+      <div id="photo-grid" class="photo-grid" style="margin-top:1rem;">
+        <div class="empty">Memuat foto...</div>
+      </div>
+    </div>
+
+    <div id="tab-profile" style="display:none;">
+      <div class="form-card" style="margin:0;">
+        <h2>Profil Saya</h2>
+        <form id="form-profile">
+          <div class="form-group">
+            <label>Username</label>
+            <input type="text" id="pf-username" class="form-control" disabled />
+          </div>
+          <div class="form-group">
+            <label>Nama</label>
+            <input type="text" id="pf-name" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label>No. HP</label>
+            <input type="tel" id="pf-phone" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label>Password baru (kosongkan jika tidak ganti)</label>
+            <input type="password" id="pf-password" class="form-control" minlength="6" autocomplete="new-password" />
+          </div>
+          <div class="form-group">
+            <label>Ulangi password baru</label>
+            <input type="password" id="pf-password2" class="form-control" minlength="6" autocomplete="new-password" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Simpan Profil</button>
+        </form>
+      </div>
+    </div>
+
     <div id="tab-notif" style="display:none;">
       <div id="notif-list" class="empty">Memuat...</div>
     </div>
   </main>
 
-  <!-- Approve modal -->
   <div id="modal-approve" class="modal-backdrop">
     <div class="modal">
       <h3>Setujui Produk</h3>
@@ -129,6 +173,44 @@
         <button type="button" class="btn btn-outline" onclick="closeApproveModal()">Batal</button>
         <button type="button" class="btn btn-primary" id="btn-ap-ok" style="flex:1;">Setujui</button>
       </div>
+    </div>
+  </div>
+
+  <div id="modal-user" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="user-modal-title">Tambah Akun</h3>
+      <form id="form-user">
+        <input type="hidden" id="u-id" />
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="u-username" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label>Nama</label>
+          <input type="text" id="u-name" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label>No. HP</label>
+          <input type="tel" id="u-phone" class="form-control" />
+        </div>
+        <div class="form-group">
+          <label>Role / Jabatan</label>
+          <select id="u-role" class="form-control">
+            <option value="sales">Sales (input penjualan saja)</option>
+            <option value="admin">Admin penuh</option>
+            <option value="supplier">Supplier / Penitip</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label id="u-pass-label">Password</label>
+          <input type="password" id="u-password" class="form-control" minlength="6" autocomplete="new-password" />
+          <p class="hint" id="u-pass-hint">Minimal 6 karakter</p>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button type="button" class="btn btn-outline" onclick="closeUserModal()">Batal</button>
+          <button type="submit" class="btn btn-primary" style="flex:1;">Simpan</button>
+        </div>
+      </form>
     </div>
   </div>
 

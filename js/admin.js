@@ -1,25 +1,31 @@
 /**
- * Admin panel
+ * Admin panel — full admin + sales role
  */
 (function () {
   let user = null;
   let allProducts = [];
   let suppliers = [];
   let approveTarget = null;
+  let photos = [];
+  let selectedPhotos = new Set();
+
+  function isFullAdmin() { return user && user.role === 'admin'; }
 
   async function ensureAuth() {
-    if (!Api.token) {
-      location.href = 'login.html';
-      return false;
-    }
+    if (!Api.token) { location.href = 'login.html'; return false; }
     const res = await Api.me();
-    if (!res.ok || !res.user || res.user.role !== 'admin') {
+    if (!res.ok || !res.user || (res.user.role !== 'admin' && res.user.role !== 'sales')) {
       Api.setToken(null);
       location.href = 'login.html';
       return false;
     }
     user = res.user;
-    Utils.qs('#user-name').textContent = user.name || user.username;
+    Utils.qs('#user-name').textContent = (user.name || user.username) + (user.role === 'sales' ? ' (Sales)' : '');
+    // hide full-admin tabs for sales
+    if (!isFullAdmin()) {
+      Utils.qsa('.tab-fulladmin').forEach(el => el.style.display = 'none');
+    }
+    Utils.enablePasswordToggles();
     return true;
   }
 
@@ -33,13 +39,9 @@
   }
 
   async function loadProductsForSale() {
-    // get all approved of today-ish
     const res = await Api.products({ all: 'true' });
     if (!res.ok) return;
-    allProducts = (res.products || []).filter(p =>
-      p.status === 'approved' || p.status === 'partial'
-    );
-    // build supplier list
+    allProducts = (res.products || []).filter(p => p.status === 'approved' || p.status === 'partial');
     const map = {};
     allProducts.forEach(p => {
       if (p.supplier_id && p.supplier_name) map[p.supplier_id] = p.supplier_name;
@@ -73,17 +75,12 @@
 
   Utils.qs('#sale-search')?.addEventListener('input', Utils.debounce(renderSaleProducts, 200));
   Utils.qs('#sale-supplier')?.addEventListener('change', renderSaleProducts);
-
-  // focus search for barcode scanner (most scanners type + enter)
   Utils.qs('#sale-search')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       renderSaleProducts();
       const sel = Utils.qs('#sale-product');
-      if (sel.options.length === 2) { // only one product match
-        sel.selectedIndex = 1;
-        Utils.qs('#sale-qty').focus();
-      }
+      if (sel.options.length === 2) { sel.selectedIndex = 1; Utils.qs('#sale-qty').focus(); }
     }
   });
 
@@ -91,14 +88,8 @@
     const pid = Utils.qs('#sale-product').value;
     const qty = Number(Utils.qs('#sale-qty').value) || 1;
     const note = Utils.qs('#sale-note').value.trim();
-    if (!pid) {
-      Utils.toast('Pilih produk dulu', 'error');
-      return;
-    }
-    const res = await Utils.backgroundSave(
-      () => Api.sale({ product_id: pid, qty, note }),
-      'Penjualan tercatat!'
-    );
+    if (!pid) { Utils.toast('Pilih produk dulu', 'error'); return; }
+    const res = await Utils.backgroundSave(() => Api.sale({ product_id: pid, qty, note }), 'Penjualan tercatat!');
     if (res && res.ok) {
       Utils.qs('#sale-qty').value = 1;
       Utils.qs('#sale-note').value = '';
@@ -110,19 +101,13 @@
 
   // Approve
   async function loadPending() {
+    if (!isFullAdmin()) return;
     const res = await Api.products({ all: 'true' });
     const tbody = Utils.qs('#approve-tbody');
-    if (!res.ok) {
-      tbody.innerHTML = '<tr><td colspan="6">Gagal</td></tr>';
-      return;
-    }
-    // show pending + recent approved for reference
+    if (!res.ok) { tbody.innerHTML = '<tr><td colspan="6">Gagal</td></tr>'; return; }
     const list = (res.products || []).filter(p => p.status === 'pending' || p.status === 'approved' || p.status === 'partial')
       .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty">Tidak ada data</td></tr>';
-      return;
-    }
+    if (!list.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty">Tidak ada data</td></tr>'; return; }
     tbody.innerHTML = list.map(p => {
       const can = p.status === 'pending';
       return `<tr>
@@ -145,12 +130,10 @@
     Utils.qs('#ap-qty').value = planned || 0;
     Utils.qs('#modal-approve').classList.add('show');
   }
-
   window.closeApproveModal = function () {
     Utils.qs('#modal-approve').classList.remove('show');
     approveTarget = null;
   };
-
   Utils.qs('#btn-ap-ok')?.addEventListener('click', async () => {
     if (!approveTarget) return;
     const qty = Number(Utils.qs('#ap-qty').value) || 0;
@@ -158,43 +141,188 @@
       () => Api.approveProduct({ id: approveTarget, qty_approved: qty, status: 'approved' }),
       'Produk disetujui'
     );
-    if (res && res.ok) {
-      closeApproveModal();
-      loadPending();
-      loadProductsForSale();
-    }
+    if (res && res.ok) { closeApproveModal(); loadPending(); loadProductsForSale(); }
   });
 
-  // Users
+  // Users CRUD
   async function loadUsers() {
+    if (!isFullAdmin()) return;
     const res = await Api.users();
     const tbody = Utils.qs('#users-tbody');
-    if (!res.ok) {
-      tbody.innerHTML = '<tr><td colspan="6">Gagal</td></tr>';
-      return;
-    }
+    if (!res.ok) { tbody.innerHTML = '<tr><td colspan="6">Gagal</td></tr>'; return; }
     const list = res.users || [];
-    tbody.innerHTML = list.map(u => `<tr>
-      <td>${esc(u.username)}</td>
-      <td>${esc(u.name)}</td>
-      <td>${esc(u.phone)}</td>
-      <td>${u.role}</td>
-      <td>${u.active === 'false' || u.active === false ? '<span class="badge badge-danger">Nonaktif</span>' : '<span class="badge badge-success">Aktif</span>'}</td>
-      <td>
-        ${u.role !== 'admin' ? `<button type="button" class="btn btn-sm btn-outline" data-deact="${u.id}">Nonaktifkan</button>` : ''}
-      </td>
-    </tr>`).join('');
+    tbody.innerHTML = list.map(u => {
+      const active = !(u.active === 'false' || u.active === false);
+      const roleLabel = { admin: 'Admin', sales: 'Sales', supplier: 'Penitip' }[u.role] || u.role;
+      return `<tr>
+        <td>${esc(u.username)}</td>
+        <td>${esc(u.name)}</td>
+        <td>${esc(u.phone)}</td>
+        <td>${roleLabel}</td>
+        <td>${active ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-danger">Nonaktif</span>'}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-sm btn-outline" data-edit='${JSON.stringify(u).replace(/'/g, "&#39;")}'>Edit</button>
+          ${active
+            ? `<button type="button" class="btn btn-sm btn-outline" data-deact="${u.id}">Nonaktif</button>`
+            : `<button type="button" class="btn btn-sm btn-primary" data-act="${u.id}">Aktifkan</button>`}
+        </td>
+      </tr>`;
+    }).join('');
+    Utils.qsa('[data-edit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        try { openUserModal(JSON.parse(btn.getAttribute('data-edit'))); } catch (_) {}
+      });
+    });
     Utils.qsa('[data-deact]').forEach(btn => {
       btn.addEventListener('click', async () => {
         if (!confirm('Nonaktifkan akun ini?')) return;
-        const r = await Utils.backgroundSave(
-          () => Api.crudUser({ op: 'deactivate', id: btn.dataset.deact }),
-          'Akun dinonaktifkan'
-        );
+        const r = await Utils.backgroundSave(() => Api.crudUser({ op: 'deactivate', id: btn.dataset.deact }), 'Dinonaktifkan');
+        if (r && r.ok) loadUsers();
+      });
+    });
+    Utils.qsa('[data-act]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const r = await Utils.backgroundSave(() => Api.crudUser({ op: 'activate', id: btn.dataset.act }), 'Diaktifkan');
         if (r && r.ok) loadUsers();
       });
     });
   }
+
+  function openUserModal(u) {
+    Utils.qs('#user-modal-title').textContent = u ? 'Edit Akun' : 'Tambah Akun';
+    Utils.qs('#u-id').value = u ? u.id : '';
+    Utils.qs('#u-username').value = u ? u.username : '';
+    Utils.qs('#u-username').disabled = !!u;
+    Utils.qs('#u-name').value = u ? u.name : '';
+    Utils.qs('#u-phone').value = u ? (u.phone || '') : '';
+    Utils.qs('#u-role').value = u ? u.role : 'sales';
+    Utils.qs('#u-password').value = '';
+    Utils.qs('#u-pass-label').textContent = u ? 'Password baru (opsional)' : 'Password';
+    Utils.qs('#u-pass-hint').textContent = u ? 'Kosongkan jika tidak ingin ganti' : 'Minimal 6 karakter';
+    Utils.qs('#u-password').required = !u;
+    Utils.qs('#modal-user').classList.add('show');
+    setTimeout(() => Utils.enablePasswordToggles(Utils.qs('#modal-user')), 50);
+  }
+  window.closeUserModal = function () {
+    Utils.qs('#modal-user').classList.remove('show');
+  };
+
+  Utils.qs('#btn-add-user')?.addEventListener('click', () => openUserModal(null));
+
+  Utils.qs('#form-user')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = Utils.qs('#u-id').value;
+    const data = {
+      username: Utils.qs('#u-username').value.trim(),
+      name: Utils.qs('#u-name').value.trim(),
+      phone: Utils.qs('#u-phone').value.trim(),
+      role: Utils.qs('#u-role').value,
+      password: Utils.qs('#u-password').value
+    };
+    if (!id && !data.password) { Utils.toast('Password wajib untuk akun baru', 'error'); return; }
+    if (data.password && data.password.length < 6) { Utils.toast('Password min 6 karakter', 'error'); return; }
+    if (!data.password) delete data.password;
+    let res;
+    if (id) {
+      data.op = 'update';
+      data.id = id;
+      res = await Utils.backgroundSave(() => Api.crudUser(data), 'Akun diperbarui');
+    } else {
+      data.op = 'create';
+      res = await Utils.backgroundSave(() => Api.crudUser(data), 'Akun dibuat');
+    }
+    if (res && res.ok) { closeUserModal(); loadUsers(); }
+  });
+
+  // Photos
+  async function loadPhotos() {
+    if (!isFullAdmin()) return;
+    const grid = Utils.qs('#photo-grid');
+    grid.innerHTML = '<div class="empty">Memuat...</div>';
+    const res = await Api.listPhotos();
+    if (!res.ok) { grid.innerHTML = '<div class="empty">Gagal memuat</div>'; return; }
+    photos = res.photos || [];
+    selectedPhotos.clear();
+    updateDeleteBtn();
+    if (!photos.length) { grid.innerHTML = '<div class="empty">Belum ada foto di Drive</div>'; return; }
+    grid.innerHTML = photos.map(ph => `
+      <div class="photo-item ${ph.used ? '' : 'unused'} ${selectedPhotos.has(ph.fileId) ? 'selected' : ''}" data-fid="${ph.fileId}">
+        <input type="checkbox" class="check" data-check="${ph.fileId}" ${selectedPhotos.has(ph.fileId) ? 'checked' : ''} />
+        <img src="${ph.thumb || ph.url}" alt="" loading="lazy" onerror="this.style.opacity=0.3" />
+        <div class="meta">
+          <div>${Utils.formatSize(ph.size)}</div>
+          <div>${ph.used ? esc(ph.product_name || 'Terpakai') : '<span class="badge badge-warning">Tidak terpakai</span>'}</div>
+          <div style="color:var(--muted);">${ph.last_used ? Utils.formatDate(ph.last_used) : Utils.formatDate(ph.created)}</div>
+        </div>
+      </div>`).join('');
+    Utils.qsa('[data-check]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedPhotos.add(cb.dataset.check);
+        else selectedPhotos.delete(cb.dataset.check);
+        updateDeleteBtn();
+        const item = cb.closest('.photo-item');
+        if (item) item.classList.toggle('selected', cb.checked);
+      });
+    });
+  }
+
+  function updateDeleteBtn() {
+    const btn = Utils.qs('#btn-photos-delete');
+    if (btn) {
+      btn.disabled = selectedPhotos.size === 0;
+      btn.textContent = selectedPhotos.size ? `Hapus (${selectedPhotos.size})` : 'Hapus yang dipilih';
+    }
+  }
+
+  Utils.qs('#btn-photos-refresh')?.addEventListener('click', loadPhotos);
+  Utils.qs('#btn-photos-unused')?.addEventListener('click', () => {
+    photos.filter(p => !p.used).forEach(p => selectedPhotos.add(p.fileId));
+    Utils.qsa('[data-check]').forEach(cb => {
+      const ph = photos.find(x => x.fileId === cb.dataset.check);
+      if (ph && !ph.used) {
+        cb.checked = true;
+        cb.closest('.photo-item')?.classList.add('selected');
+      }
+    });
+    updateDeleteBtn();
+  });
+  Utils.qs('#btn-photos-delete')?.addEventListener('click', async () => {
+    if (!selectedPhotos.size) return;
+    if (!confirm('Hapus ' + selectedPhotos.size + ' file dari Google Drive?')) return;
+    const res = await Utils.backgroundSave(
+      () => Api.deletePhotos(Array.from(selectedPhotos)),
+      'File dihapus'
+    );
+    if (res && res.ok) loadPhotos();
+  });
+
+  // Profile self
+  function fillProfile() {
+    Utils.qs('#pf-username').value = user.username || '';
+    Utils.qs('#pf-name').value = user.name || '';
+    Utils.qs('#pf-phone').value = user.phone || '';
+    Utils.qs('#pf-password').value = '';
+    Utils.qs('#pf-password2').value = '';
+    setTimeout(() => Utils.enablePasswordToggles(Utils.qs('#tab-profile')), 50);
+  }
+
+  Utils.qs('#form-profile')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = Utils.qs('#pf-name').value.trim();
+    const phone = Utils.qs('#pf-phone').value.trim();
+    const password = Utils.qs('#pf-password').value;
+    const password2 = Utils.qs('#pf-password2').value;
+    if (password && password !== password2) { Utils.toast('Password tidak sama', 'error'); return; }
+    if (password && password.length < 6) { Utils.toast('Password min 6 karakter', 'error'); return; }
+    const data = { op: 'self', name, phone };
+    if (password) data.password = password;
+    const res = await Utils.backgroundSave(() => Api.crudUser(data), 'Profil disimpan');
+    if (res && res.ok) {
+      user.name = name;
+      user.phone = phone;
+      Utils.qs('#user-name').textContent = name + (user.role === 'sales' ? ' (Sales)' : '');
+    }
+  });
 
   // Notif
   async function loadNotif() {
@@ -223,12 +351,14 @@
       Utils.qsa('.tab').forEach(t => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.dataset.tab;
-      ['sales', 'approve', 'users', 'notif'].forEach(t => {
+      ['sales', 'approve', 'users', 'photos', 'profile', 'notif'].forEach(t => {
         const el = Utils.qs('#tab-' + t);
         if (el) el.style.display = t === name ? 'block' : 'none';
       });
       if (name === 'approve') loadPending();
       if (name === 'users') loadUsers();
+      if (name === 'photos') loadPhotos();
+      if (name === 'profile') fillProfile();
       if (name === 'notif') loadNotif();
     });
   });
@@ -240,6 +370,7 @@
     const active = Utils.qs('.tab.active')?.dataset.tab;
     if (active === 'approve') loadPending();
     if (active === 'users') loadUsers();
+    if (active === 'photos') loadPhotos();
     if (active === 'notif') loadNotif();
   });
 

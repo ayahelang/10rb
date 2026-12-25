@@ -5,13 +5,11 @@
   let user = null;
   let products = [];
   let photoData = null;
+  let photoFileId = null;
   let priceTarget = null;
 
   async function ensureAuth() {
-    if (!Api.token) {
-      location.href = 'login.html';
-      return false;
-    }
+    if (!Api.token) { location.href = 'login.html'; return false; }
     const res = await Api.me();
     if (!res.ok || !res.user || res.user.role !== 'supplier') {
       Api.setToken(null);
@@ -20,6 +18,7 @@
     }
     user = res.user;
     Utils.qs('#user-name').textContent = user.name || user.username;
+    Utils.enablePasswordToggles();
     return true;
   }
 
@@ -28,8 +27,11 @@
     if (res.ok && res.stats) {
       Utils.qs('#st-sold').textContent = res.stats.totalSold || 0;
       Utils.qs('#st-profit').textContent = Utils.formatRp(res.stats.totalProfit || 0);
+      const netEl = Utils.qs('#st-net');
+      if (netEl) {
+        netEl.textContent = res.stats.totalNet != null ? Utils.formatRp(res.stats.totalNet) : '—';
+      }
       Utils.qs('#st-remain').textContent = res.stats.remaining || 0;
-      Utils.qs('#st-products').textContent = res.stats.products || 0;
     }
   }
 
@@ -49,7 +51,6 @@
       tbody.innerHTML = '<tr><td colspan="9" class="empty">Belum ada produk. Klik "+ Ajukan Produk"</td></tr>';
       return;
     }
-    // sort newest first
     products.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
     tbody.innerHTML = products.map(p => {
       const remain = (Number(p.qty_approved) || 0) - (Number(p.qty_sold) || 0);
@@ -61,8 +62,12 @@
       }[p.status] || p.status;
       const canDrop = (p.status === 'approved' || p.status === 'partial') && remain > 0;
       const canPrint = p.status === 'approved' || p.status === 'partial';
+      const cost = p.cost_price !== undefined && p.cost_price !== '' ? Number(p.cost_price) : null;
+      const net = p.net_profit != null ? Utils.formatRp(p.net_profit) : (cost != null ? Utils.formatRp(0) : '—');
       return `<tr>
-        <td><strong>${esc(p.name)}</strong><br><small style="color:var(--muted)">${esc(p.barcode || '')}</small></td>
+        <td><strong>${esc(p.name)}</strong><br><small style="color:var(--muted)">${esc(p.barcode || '')}</small>
+          ${cost != null ? `<br><small style="color:#065f46;">Modal: ${Utils.formatRp(cost)} · Bersih: ${net}</small>` : ''}
+        </td>
         <td>${Utils.formatDate(p.sale_date)}</td>
         <td>${p.qty_planned || 0}</td>
         <td>${p.qty_approved || 0}</td>
@@ -71,6 +76,7 @@
         <td>${Utils.formatRp(p.price)}</td>
         <td>${statusBadge}</td>
         <td class="no-print">
+          <button type="button" class="btn btn-sm btn-outline" data-cost="${p.id}">Modal</button>
           ${canDrop ? `<button type="button" class="btn btn-sm btn-outline" data-drop="${p.id}">Turun Harga</button>` : ''}
           ${canPrint ? `<button type="button" class="btn btn-sm btn-primary" data-print="${p.id}">Cetak Bukti</button>` : ''}
         </td>
@@ -83,12 +89,30 @@
     Utils.qsa('[data-print]').forEach(btn => {
       btn.addEventListener('click', () => printProof(btn.dataset.print));
     });
+    Utils.qsa('[data-cost]').forEach(btn => {
+      btn.addEventListener('click', () => editCost(btn.dataset.cost));
+    });
   }
 
   function esc(s) {
     const d = document.createElement('div');
     d.textContent = s || '';
     return d.innerHTML;
+  }
+
+  async function editCost(id) {
+    const p = products.find(x => x.id === id);
+    if (!p) return;
+    const val = prompt(
+      'Harga modal per kemasan untuk "' + p.name + '"\n(Data rahasia, admin toko tidak bisa melihat)\n\nKosongkan untuk hapus:',
+      p.cost_price !== undefined && p.cost_price !== '' ? p.cost_price : ''
+    );
+    if (val === null) return;
+    const res = await Utils.backgroundSave(
+      () => Api.updateProduct({ id, cost_price: val === '' ? '' : Number(val) }),
+      'Harga modal disimpan (rahasia)'
+    );
+    if (res && res.ok) { loadProducts(); loadStats(); }
   }
 
   function openPriceDrop(id) {
@@ -129,6 +153,8 @@
     const sold = Number(p.qty_sold) || 0;
     const price = Number(p.price) || 10000;
     const supplierGet = sold * (price - 1000);
+    const cost = Number(p.cost_price) || 0;
+    const net = cost > 0 ? sold * (price - 1000 - cost) : null;
     const area = Utils.qs('#print-area');
     area.style.display = 'block';
     area.innerHTML = `
@@ -145,6 +171,7 @@
         <p><strong>Sisa / dikembalikan:</strong> ${remain} kemasan</p>
         <p><strong>Harga jual:</strong> ${Utils.formatRp(price)}</p>
         <p style="font-size:1.1rem;margin-top:1rem;"><strong>Hak terima penitip:</strong> ${Utils.formatRp(supplierGet)}</p>
+        ${net != null ? `<p style="font-size:0.9rem;color:#065f46;"><strong>Estimasi bersih (setelah modal):</strong> ${Utils.formatRp(net)}</p>` : ''}
         <p style="font-size:0.8rem;color:#666;margin-top:1.5rem;text-align:center;">Cetak / tunjukkan ke admin saat pengambilan uang sore hari.</p>
         <p style="font-size:0.75rem;color:#999;text-align:center;">${new Date().toLocaleString('id-ID')}</p>
       </div>`;
@@ -152,10 +179,10 @@
     setTimeout(() => { area.style.display = 'none'; }, 500);
   }
 
-  // New product modal
   Utils.qs('#btn-new-product')?.addEventListener('click', () => {
     Utils.qs('#p-date').value = Utils.today();
     photoData = null;
+    photoFileId = null;
     Utils.qs('#p-preview').style.display = 'none';
     Utils.qs('#form-product').reset();
     Utils.qs('#p-date').value = Utils.today();
@@ -171,12 +198,16 @@
     const file = e.target.files[0];
     if (!file) return;
     try {
+      Utils.toast('Mengompres gambar...', 'info', 2000);
       photoData = await Utils.resizeImage(file);
       const prev = Utils.qs('#p-preview');
       prev.src = photoData;
       prev.style.display = 'block';
+      Utils.toast('Gambar siap diunggah (~' + Math.round((photoData.length * 0.75) / 1024) + ' KB)', 'success');
     } catch (err) {
+      photoData = null;
       Utils.toast(err.message || 'Gagal proses gambar', 'error');
+      e.target.value = '';
     }
   });
 
@@ -187,24 +218,32 @@
     const qty = Number(Utils.qs('#p-qty').value) || 0;
     const date = Utils.qs('#p-date').value;
     const price = Number(Utils.qs('#p-price').value) || 10000;
+    const costRaw = Utils.qs('#p-cost')?.value;
+    const cost_price = costRaw !== undefined && costRaw !== '' ? Number(costRaw) : '';
     if (!name || qty < 1) {
       Utils.toast('Lengkapi nama dan jumlah', 'error');
       return;
     }
 
     let photo_url = '';
+    let photo_file_id = '';
     if (photoData) {
       Utils.showSaving();
       const up = await Api.upload(photoData);
-      if (up.ok) photo_url = up.url;
-      else {
+      if (up.ok) {
+        photo_url = up.url;
+        photo_file_id = up.fileId || '';
+      } else {
         Utils.hideSaving();
         Utils.toast('Upload foto gagal, lanjut tanpa foto', 'error');
       }
     }
 
     const res = await Utils.backgroundSave(
-      () => Api.submitProduct({ name, description: desc, qty_planned: qty, sale_date: date, price, photo_url }),
+      () => Api.submitProduct({
+        name, description: desc, qty_planned: qty, sale_date: date,
+        price, cost_price, photo_url, photo_file_id
+      }),
       'Produk diajukan! Menunggu approval admin saat barang tiba.'
     );
     if (res && res.ok) {
@@ -222,8 +261,38 @@
       const name = tab.dataset.tab;
       Utils.qs('#tab-list').style.display = name === 'list' ? 'block' : 'none';
       Utils.qs('#tab-notif').style.display = name === 'notif' ? 'block' : 'none';
+      const pf = Utils.qs('#tab-profile');
+      if (pf) pf.style.display = name === 'profile' ? 'block' : 'none';
       if (name === 'notif') loadNotif();
+      if (name === 'profile') fillProfile();
     });
+  });
+
+  function fillProfile() {
+    Utils.qs('#pf-username').value = user.username || '';
+    Utils.qs('#pf-name').value = user.name || '';
+    Utils.qs('#pf-phone').value = user.phone || '';
+    Utils.qs('#pf-password').value = '';
+    Utils.qs('#pf-password2').value = '';
+    setTimeout(() => Utils.enablePasswordToggles(Utils.qs('#tab-profile')), 50);
+  }
+
+  Utils.qs('#form-profile')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = Utils.qs('#pf-name').value.trim();
+    const phone = Utils.qs('#pf-phone').value.trim();
+    const password = Utils.qs('#pf-password').value;
+    const password2 = Utils.qs('#pf-password2').value;
+    if (password && password !== password2) { Utils.toast('Password tidak sama', 'error'); return; }
+    if (password && password.length < 6) { Utils.toast('Password min 6 karakter', 'error'); return; }
+    const data = { op: 'self', name, phone };
+    if (password) data.password = password;
+    const res = await Utils.backgroundSave(() => Api.crudUser(data), 'Profil disimpan');
+    if (res && res.ok) {
+      user.name = name;
+      user.phone = phone;
+      Utils.qs('#user-name').textContent = name;
+    }
   });
 
   async function loadNotif() {
@@ -251,7 +320,6 @@
     location.href = 'login.html';
   });
 
-  // boot
   (async () => {
     if (await ensureAuth()) {
       loadStats();

@@ -49,6 +49,7 @@
   <script src="js/api.js"></script>
   <script src="js/utils.js"></script>
   <script>
+    Utils.enablePasswordToggles();
     document.getElementById('form-login').addEventListener('submit', async (e) => {
       e.preventDefault();
       const username = document.getElementById('username').value.trim();
@@ -59,7 +60,7 @@
       );
       if (res && res.ok) {
         Api.setToken(res.token);
-        if (res.user.role === 'admin') location.href = 'admin.html';
+        if (res.user.role === 'admin' || res.user.role === 'sales') location.href = 'admin.html';
         else location.href = 'supplier.html';
       }
     });

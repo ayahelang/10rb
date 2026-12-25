@@ -1,5 +1,5 @@
 /**
- * Utilities - format, toast, image resize, debounce save
+ * Utilities - format, toast, image optimize (~500KB), password toggle, debounce
  */
 const Utils = {
   formatRp(n) {
@@ -15,6 +15,13 @@ const Utils = {
   formatTime(d) {
     if (!d) return '';
     return new Date(d).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  },
+
+  formatSize(bytes) {
+    if (!bytes) return '0 B';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
   },
 
   today() {
@@ -35,7 +42,6 @@ const Utils = {
     el._t = setTimeout(() => el.classList.remove('show'), duration);
   },
 
-  // show useful tip while saving
   showSaving(tipIndex) {
     const tips = CONFIG.SAVE_TIPS;
     const tip = tips[(tipIndex || Math.floor(Math.random() * tips.length)) % tips.length];
@@ -60,37 +66,98 @@ const Utils = {
     if (overlay) overlay.classList.remove('show');
   },
 
-  // resize image client-side before upload
-  async resizeImage(file, maxWidth = 800, maxHeight = 800, quality = 0.75) {
-    return new Promise((resolve, reject) => {
-      if (!file || !file.type.startsWith('image/')) {
-        reject(new Error('Bukan file gambar'));
-        return;
-      }
-      // skip if already small
-      if (file.size < 150 * 1024) {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-        return;
-      }
+  /**
+   * Compress image to target ~500KB (hard reject if source > 2MB and still too large after compress)
+   * Returns dataURL jpeg
+   */
+  async resizeImage(file, opts = {}) {
+    const maxBytes = opts.maxBytes || 500 * 1024;
+    const hardMax = opts.hardMax || 2 * 1024 * 1024;
+    const maxW = opts.maxWidth || 1000;
+    const maxH = opts.maxHeight || 1000;
+
+    if (!file || !file.type.startsWith('image/')) {
+      throw new Error('Bukan file gambar');
+    }
+    if (file.size > hardMax) {
+      throw new Error('File terlalu besar (maks 2 MB). Pilih foto yang lebih kecil.');
+    }
+
+    const loadImg = (src) => new Promise((resolve, reject) => {
       const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        let w = img.width, h = img.height;
-        if (w > maxWidth) { h = h * maxWidth / w; w = maxWidth; }
-        if (h > maxHeight) { w = w * maxHeight / h; h = maxHeight; }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Gagal load gambar')); };
-      img.src = url;
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Gagal memuat gambar'));
+      img.src = src;
+    });
+
+    const toDataURL = (img, w, h, quality) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL('image/jpeg', quality);
+    };
+
+    const dataUrlSize = (dataUrl) => Math.ceil((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75);
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await loadImg(objectUrl);
+      let w = img.width, h = img.height;
+      if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+      if (h > maxH) { w = Math.round(w * maxH / h); h = maxH; }
+
+      // iterative quality until under maxBytes
+      let quality = 0.85;
+      let dataUrl = toDataURL(img, w, h, quality);
+      let size = dataUrlSize(dataUrl);
+
+      while (size > maxBytes && quality > 0.35) {
+        quality -= 0.1;
+        dataUrl = toDataURL(img, w, h, quality);
+        size = dataUrlSize(dataUrl);
+      }
+
+      // if still too big, shrink dimensions
+      while (size > maxBytes && w > 400) {
+        w = Math.round(w * 0.8);
+        h = Math.round(h * 0.8);
+        dataUrl = toDataURL(img, w, h, Math.max(quality, 0.5));
+        size = dataUrlSize(dataUrl);
+      }
+
+      if (size > maxBytes * 1.2) {
+        throw new Error('Tidak bisa mengompres ke ~500KB. Coba foto lain yang lebih sederhana.');
+      }
+
+      return dataUrl;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  },
+
+  /** Attach show/hide password toggles to all password inputs in container */
+  enablePasswordToggles(root = document) {
+    root.querySelectorAll('input[type="password"]').forEach(input => {
+      if (input.dataset.toggleReady) return;
+      input.dataset.toggleReady = '1';
+      const wrap = document.createElement('div');
+      wrap.className = 'password-wrap';
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'password-toggle';
+      btn.setAttribute('aria-label', 'Tampilkan password');
+      btn.innerHTML = '👁';
+      btn.addEventListener('click', () => {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.innerHTML = show ? '🙈' : '👁';
+        btn.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+      });
+      wrap.appendChild(btn);
     });
   },
 
@@ -102,14 +169,12 @@ const Utils = {
     };
   },
 
-  // background save wrapper: max 10s feel, show tip
   async backgroundSave(promiseFactory, successMsg) {
     const start = Date.now();
     Utils.showSaving();
     try {
       const res = await promiseFactory();
       const elapsed = Date.now() - start;
-      // ensure at least brief feedback, but not force long wait
       if (elapsed < 600) await new Promise(r => setTimeout(r, 600 - elapsed));
       Utils.hideSaving();
       if (res && res.ok) {

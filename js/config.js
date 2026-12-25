@@ -5,7 +5,7 @@
  */
 const CONFIG = {
   // Ganti dengan URL Web App dari Google Apps Script setelah deploy
-  API_URL: 'https://script.google.com/macros/s/AKfycby40DayAGdOizfW4iJwhkvo662G4e2DtfOOZjMVoIAb7QMKHWQ9leH3OC87em-Mca7PoA/exec',
+  API_URL: 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec',
   
   APP_NAME: 'Toko Merona 10rb',
   DOMAIN: 'https://10rb.silverhawk.web.id',

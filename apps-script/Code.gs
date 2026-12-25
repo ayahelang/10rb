@@ -35,7 +35,7 @@ function setupSheets(ss) {
     Products: [
       'id', 'supplier_id', 'name', 'description', 'qty_planned', 'qty_approved', 'qty_sold',
       'price', 'original_price', 'photo_url', 'sale_date', 'status', 'barcode',
-      'created_at', 'updated_at'
+      'created_at', 'updated_at', 'cost_price', 'photo_file_id'
     ],
     Sales: [
       'id', 'product_id', 'qty', 'sold_at', 'admin_id', 'note', 'created_at'
@@ -50,12 +50,6 @@ function setupSheets(ss) {
     Config: ['key', 'value']
   };
 
-  // remove default Sheet1 if empty
-  const defaultSheet = ss.getSheets()[0];
-  if (defaultSheet.getName() === 'Sheet1' && defaultSheet.getLastRow() <= 1) {
-    // keep for now, rename later
-  }
-
   Object.keys(sheets).forEach(name => {
     let sh = ss.getSheetByName(name);
     if (!sh) {
@@ -63,10 +57,18 @@ function setupSheets(ss) {
       sh.appendRow(sheets[name]);
       sh.getRange(1, 1, 1, sheets[name].length).setFontWeight('bold');
       sh.setFrozenRows(1);
+    } else {
+      // migrate: add missing header columns at the end
+      const headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0];
+      sheets[name].forEach(col => {
+        if (headers.indexOf(col) === -1) {
+          const next = sh.getLastColumn() + 1;
+          sh.getRange(1, next).setValue(col).setFontWeight('bold');
+        }
+      });
     }
   });
 
-  // set config defaults
   const conf = ss.getSheetByName('Config');
   if (conf.getLastRow() < 2) {
     conf.appendRow(['default_price', '10000']);
@@ -74,6 +76,15 @@ function setupSheets(ss) {
     conf.appendRow(['toko_share', '1000']);
     conf.appendRow(['app_name', 'Toko Merona 10rb']);
   }
+}
+
+/** Role helpers */
+function isFullAdmin(user) { return user && user.role === 'admin'; }
+function canSell(user) { return user && (user.role === 'admin' || user.role === 'sales'); }
+
+function colIndex(sheet, headerName) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  return headers.indexOf(headerName); // 0-based
 }
 
 function seedDefaultAdmin(ss) {
@@ -216,7 +227,14 @@ function handleRequest(e, method) {
         return handleUpload(body, user);
       case 'notifications':
         return handleNotifications(user);
+      case 'listphotos':
+        return handleListPhotos(user);
+      case 'deletephotos':
+        return handleDeletePhotos(body, user);
+      case 'updateproduct':
+        return handleUpdateProduct(body, user);
       case 'init':
+        getSpreadsheet(); // ensure migration
         return jsonResponse({ ok: true, message: 'DB ready', spreadsheetId: PROPS.getProperty(SS_KEY) });
       default:
         return jsonResponse({ ok: false, error: 'Unknown action: ' + action });
@@ -276,15 +294,17 @@ function handleMe(user) {
 function handleProducts(body, user) {
   const ss = getSpreadsheet();
   let products = sheetToObjects(ss.getSheetByName('Products'));
-  const isAdmin = user && user.role === 'admin';
+  const isAdmin = isFullAdmin(user);
   const wantAll = body.all === 'true' || body.all === true;
 
   products = products.filter(p => {
     if (body.supplier_id && p.supplier_id !== body.supplier_id) return false;
     if (body.date && p.sale_date !== body.date) return false;
 
-    // Admin requesting all: include pending etc.
+    // Full admin requesting all: include pending etc.
     if (isAdmin && wantAll) return true;
+    // Sales can see approved for input
+    if (canSell(user) && wantAll && (p.status === 'approved' || p.status === 'partial')) return true;
 
     // Public / catalog: only approved or partial
     if (p.status !== 'approved' && p.status !== 'partial') return false;
@@ -292,14 +312,16 @@ function handleProducts(body, user) {
     return remaining > 0 || wantAll;
   });
 
-  // attach supplier name
+  // attach supplier name; NEVER expose cost_price to non-owner
   const users = sheetToObjects(ss.getSheetByName('Users'));
   products = products.map(p => {
     const sup = users.find(u => u.id === p.supplier_id);
-    return Object.assign({}, p, {
+    const out = Object.assign({}, p, {
       supplier_name: sup ? sup.name : '',
       remaining: (Number(p.qty_approved) || 0) - (Number(p.qty_sold) || 0)
     });
+    delete out.cost_price; // private to supplier only
+    return out;
   });
   return jsonResponse({ ok: true, products });
 }
@@ -309,10 +331,19 @@ function handleMyProducts(user) {
   const ss = getSpreadsheet();
   let products = sheetToObjects(ss.getSheetByName('Products'));
   products = products.filter(p => p.supplier_id === user.id);
-  products = products.map(p => Object.assign({}, p, {
-    remaining: (Number(p.qty_approved) || 0) - (Number(p.qty_sold) || 0),
-    profit: ((Number(p.qty_sold) || 0) * (Number(p.price) - 1000)) // rough, supplier gets price-1000
-  }));
+  products = products.map(p => {
+    const sold = Number(p.qty_sold) || 0;
+    const price = Number(p.price) || 10000;
+    const cost = Number(p.cost_price) || 0;
+    const gross = sold * (price - 1000); // setelah bagi hasil toko 1000
+    const net = cost > 0 ? sold * (price - 1000 - cost) : null;
+    return Object.assign({}, p, {
+      remaining: (Number(p.qty_approved) || 0) - sold,
+      profit: gross,
+      net_profit: net,
+      cost_price: cost || '' // only owner sees this
+    });
+  });
   return jsonResponse({ ok: true, products });
 }
 
@@ -323,15 +354,18 @@ function handleSubmitProduct(body, user) {
   const id = Utilities.getUuid();
   const barcode = 'TM' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
   const price = Number(body.price) || 10000;
+  const cost = body.cost_price !== undefined && body.cost_price !== '' ? Number(body.cost_price) : '';
+  // columns: id, supplier_id, name, description, qty_planned, qty_approved, qty_sold,
+  // price, original_price, photo_url, sale_date, status, barcode, created_at, updated_at, cost_price, photo_file_id
   sh.appendRow([
     id, user.id, body.name || '', body.description || '',
     Number(body.qty_planned) || 0, 0, 0,
     price, price, body.photo_url || '',
     body.sale_date || new Date().toISOString().slice(0, 10),
     'pending', barcode,
-    new Date().toISOString(), new Date().toISOString()
+    new Date().toISOString(), new Date().toISOString(),
+    cost, body.photo_file_id || ''
   ]);
-  // notify admin
   const nsh = ss.getSheetByName('Notifications');
   nsh.appendRow([
     Utilities.getUuid(), 'new_product', 'admin',
@@ -341,18 +375,38 @@ function handleSubmitProduct(body, user) {
   return jsonResponse({ ok: true, id, barcode, message: 'Produk diajukan, menunggu approval admin.' });
 }
 
+function handleUpdateProduct(body, user) {
+  if (!user || user.role !== 'supplier') return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  const sh = ss.getSheetByName('Products');
+  const row = findRow(sh, 0, body.id);
+  if (row < 0) return jsonResponse({ ok: false, error: 'Produk tidak ditemukan' });
+  const data = sh.getRange(row, 1, 1, sh.getLastColumn()).getValues()[0];
+  if (String(data[1]) !== String(user.id)) return jsonResponse({ ok: false, error: 'Bukan produk Anda' });
+  // allow update cost_price anytime (private)
+  const ci = colIndex(sh, 'cost_price');
+  if (ci >= 0 && body.cost_price !== undefined) {
+    sh.getRange(row, ci + 1).setValue(body.cost_price === '' ? '' : Number(body.cost_price));
+  }
+  const ui = colIndex(sh, 'updated_at');
+  if (ui >= 0) sh.getRange(row, ui + 1).setValue(new Date().toISOString());
+  return jsonResponse({ ok: true, message: 'Harga modal diperbarui (rahasia, hanya Anda yang melihat)' });
+}
+
 function handleApproveProduct(body, user) {
-  if (!user || user.role !== 'admin') return jsonResponse({ ok: false, error: 'Unauthorized' });
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
   const ss = getSpreadsheet();
   const sh = ss.getSheetByName('Products');
   const row = findRow(sh, 0, body.id);
   if (row < 0) return jsonResponse({ ok: false, error: 'Produk tidak ditemukan' });
   const qty = Number(body.qty_approved);
-  sh.getRange(row, 6).setValue(qty); // qty_approved
-  sh.getRange(row, 12).setValue(body.status || 'approved'); // status
-  sh.getRange(row, 15).setValue(new Date().toISOString());
-  // notify supplier
-  const data = sh.getRange(row, 1, 1, 15).getValues()[0];
+  const qa = colIndex(sh, 'qty_approved');
+  const st = colIndex(sh, 'status');
+  const up = colIndex(sh, 'updated_at');
+  if (qa >= 0) sh.getRange(row, qa + 1).setValue(qty);
+  if (st >= 0) sh.getRange(row, st + 1).setValue(body.status || 'approved');
+  if (up >= 0) sh.getRange(row, up + 1).setValue(new Date().toISOString());
+  const data = sh.getRange(row, 1, 1, sh.getLastColumn()).getValues()[0];
   const nsh = ss.getSheetByName('Notifications');
   nsh.appendRow([
     Utilities.getUuid(), 'approved', 'supplier',
@@ -363,19 +417,20 @@ function handleApproveProduct(body, user) {
 }
 
 function handleSale(body, user) {
-  if (!user || user.role !== 'admin') return jsonResponse({ ok: false, error: 'Unauthorized' });
+  if (!canSell(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
   const ss = getSpreadsheet();
   const psh = ss.getSheetByName('Products');
   const row = findRow(psh, 0, body.product_id);
   if (row < 0) return jsonResponse({ ok: false, error: 'Produk tidak ditemukan' });
-  const data = psh.getRange(row, 1, 1, 15).getValues()[0];
-  const approved = Number(data[5]) || 0;
-  const sold = Number(data[6]) || 0;
+  const headers = psh.getRange(1, 1, 1, psh.getLastColumn()).getValues()[0];
+  const data = psh.getRange(row, 1, 1, headers.length).getValues()[0];
+  const idx = (name) => headers.indexOf(name);
+  const approved = Number(data[idx('qty_approved')]) || 0;
+  const sold = Number(data[idx('qty_sold')]) || 0;
   const qty = Number(body.qty) || 1;
   if (sold + qty > approved) return jsonResponse({ ok: false, error: 'Stok tidak cukup. Sisa: ' + (approved - sold) });
-  psh.getRange(row, 7).setValue(sold + qty);
-  psh.getRange(row, 15).setValue(new Date().toISOString());
-  // log sale
+  psh.getRange(row, idx('qty_sold') + 1).setValue(sold + qty);
+  psh.getRange(row, idx('updated_at') + 1).setValue(new Date().toISOString());
   const ssh = ss.getSheetByName('Sales');
   ssh.appendRow([
     Utilities.getUuid(), body.product_id, qty, new Date().toISOString(),
@@ -427,7 +482,7 @@ function handlePreOrder(body, user) {
 }
 
 function handleUsers(body, user) {
-  if (!user || user.role !== 'admin') return jsonResponse({ ok: false, error: 'Unauthorized' });
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
   const ss = getSpreadsheet();
   const users = sheetToObjects(ss.getSheetByName('Users')).map(u => ({
     id: u.id, username: u.username, name: u.name, phone: u.phone, role: u.role, active: u.active, created_at: u.created_at
@@ -436,26 +491,92 @@ function handleUsers(body, user) {
 }
 
 function handleCrudUser(body, user) {
-  if (!user || user.role !== 'admin') return jsonResponse({ ok: false, error: 'Unauthorized' });
+  if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
   const ss = getSpreadsheet();
   const sh = ss.getSheetByName('Users');
-  if (body.op === 'delete' || body.op === 'deactivate') {
+  const op = body.op || '';
+
+  // Self profile update (any role: name, phone, password)
+  if (op === 'self') {
+    const row = findRow(sh, 0, user.id);
+    if (row < 0) return jsonResponse({ ok: false, error: 'Not found' });
+    if (body.name) sh.getRange(row, 3).setValue(body.name);
+    if (body.phone !== undefined) sh.getRange(row, 4).setValue(body.phone);
+    if (body.password) {
+      if (String(body.password).length < 6) return jsonResponse({ ok: false, error: 'Password min 6 karakter' });
+      sh.getRange(row, 5).setValue(hashPassword(body.password));
+    }
+    sh.getRange(row, 9).setValue(new Date().toISOString());
+    return jsonResponse({ ok: true, message: 'Profil diperbarui' });
+  }
+
+  // Full admin only below
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+
+  if (op === 'create') {
+    if (!body.username || !body.password || !body.name) {
+      return jsonResponse({ ok: false, error: 'Username, nama, dan password wajib' });
+    }
+    const existing = sheetToObjects(sh);
+    if (existing.find(x => x.username === body.username)) {
+      return jsonResponse({ ok: false, error: 'Username sudah dipakai' });
+    }
+    const role = body.role || 'sales';
+    if (['admin', 'sales', 'supplier'].indexOf(role) === -1) {
+      return jsonResponse({ ok: false, error: 'Role tidak valid' });
+    }
+    const id = Utilities.getUuid();
+    sh.appendRow([
+      id, body.username, body.name, body.phone || '', hashPassword(body.password),
+      role, 'true', new Date().toISOString(), new Date().toISOString()
+    ]);
+    return jsonResponse({ ok: true, id, message: 'Akun dibuat' });
+  }
+
+  if (op === 'delete' || op === 'deactivate') {
+    if (body.id === user.id) return jsonResponse({ ok: false, error: 'Tidak bisa nonaktifkan akun sendiri' });
     const row = findRow(sh, 0, body.id);
     if (row < 0) return jsonResponse({ ok: false, error: 'Not found' });
     sh.getRange(row, 7).setValue('false');
-    return jsonResponse({ ok: true });
+    sh.getRange(row, 9).setValue(new Date().toISOString());
+    return jsonResponse({ ok: true, message: 'Akun dinonaktifkan' });
   }
-  if (body.op === 'update') {
+
+  if (op === 'activate') {
     const row = findRow(sh, 0, body.id);
     if (row < 0) return jsonResponse({ ok: false, error: 'Not found' });
-    if (body.name) sh.getRange(row, 3).setValue(body.name);
-    if (body.phone) sh.getRange(row, 4).setValue(body.phone);
-    if (body.role) sh.getRange(row, 6).setValue(body.role);
-    if (body.active !== undefined) sh.getRange(row, 7).setValue(String(body.active));
-    if (body.password) sh.getRange(row, 5).setValue(hashPassword(body.password));
+    sh.getRange(row, 7).setValue('true');
     sh.getRange(row, 9).setValue(new Date().toISOString());
-    return jsonResponse({ ok: true });
+    return jsonResponse({ ok: true, message: 'Akun diaktifkan' });
   }
+
+  if (op === 'update') {
+    const row = findRow(sh, 0, body.id);
+    if (row < 0) return jsonResponse({ ok: false, error: 'Not found' });
+    if (body.username) {
+      const existing = sheetToObjects(sh);
+      if (existing.find(x => x.username === body.username && x.id !== body.id)) {
+        return jsonResponse({ ok: false, error: 'Username sudah dipakai' });
+      }
+      sh.getRange(row, 2).setValue(body.username);
+    }
+    if (body.name) sh.getRange(row, 3).setValue(body.name);
+    if (body.phone !== undefined) sh.getRange(row, 4).setValue(body.phone);
+    if (body.role) {
+      if (['admin', 'sales', 'supplier'].indexOf(body.role) === -1) {
+        return jsonResponse({ ok: false, error: 'Role tidak valid' });
+      }
+      sh.getRange(row, 6).setValue(body.role);
+    }
+    if (body.active !== undefined) sh.getRange(row, 7).setValue(String(body.active));
+    if (body.password) {
+      if (String(body.password).length < 6) return jsonResponse({ ok: false, error: 'Password min 6 karakter' });
+      sh.getRange(row, 5).setValue(hashPassword(body.password));
+    }
+    sh.getRange(row, 9).setValue(new Date().toISOString());
+    return jsonResponse({ ok: true, message: 'Akun diperbarui' });
+  }
+
   return jsonResponse({ ok: false, error: 'Unknown op' });
 }
 
@@ -463,23 +584,30 @@ function handleStats(body, user) {
   if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
   const ss = getSpreadsheet();
   const products = sheetToObjects(ss.getSheetByName('Products'));
-  const sales = sheetToObjects(ss.getSheetByName('Sales'));
   if (user.role === 'supplier') {
     const mine = products.filter(p => p.supplier_id === user.id);
-    let totalSold = 0, totalProfit = 0, totalApproved = 0;
+    let totalSold = 0, totalProfit = 0, totalNet = 0, totalApproved = 0, hasCost = false;
     mine.forEach(p => {
       const sold = Number(p.qty_sold) || 0;
       const price = Number(p.price) || 10000;
+      const cost = Number(p.cost_price) || 0;
       totalSold += sold;
-      totalProfit += sold * (price - 1000); // toko ambil 1000
+      totalProfit += sold * (price - 1000);
       totalApproved += Number(p.qty_approved) || 0;
+      if (cost > 0) {
+        hasCost = true;
+        totalNet += sold * (price - 1000 - cost);
+      }
     });
     return jsonResponse({
       ok: true,
-      stats: { totalSold, totalProfit, totalApproved, remaining: totalApproved - totalSold, products: mine.length }
+      stats: {
+        totalSold, totalProfit, totalNet: hasCost ? totalNet : null,
+        totalApproved, remaining: totalApproved - totalSold, products: mine.length
+      }
     });
   }
-  // admin
+  // admin / sales
   let tokoProfit = 0, totalSold = 0;
   products.forEach(p => {
     const sold = Number(p.qty_sold) || 0;
@@ -491,26 +619,115 @@ function handleStats(body, user) {
 
 function handleUpload(body, user) {
   if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
-  // body.image is base64 dataURL
   if (!body.image) return jsonResponse({ ok: false, error: 'No image' });
   const folderId = PROPS.getProperty(DRIVE_FOLDER_KEY);
   if (!folderId) return jsonResponse({ ok: false, error: 'Folder not ready' });
   const folder = DriveApp.getFolderById(folderId);
   const matches = body.image.match(/^data:image\/(\w+);base64,(.+)$/);
   if (!matches) return jsonResponse({ ok: false, error: 'Invalid image' });
+  // size guard ~2MB base64 decoded
+  const rawLen = matches[2].length * 0.75;
+  if (rawLen > 2.2 * 1024 * 1024) {
+    return jsonResponse({ ok: false, error: 'Gambar terlalu besar (maks ~2MB setelah kompresi)' });
+  }
   const contentType = 'image/' + matches[1];
   const blob = Utilities.newBlob(Utilities.base64Decode(matches[2]), contentType, 'photo_' + Date.now() + '.' + matches[1]);
   const file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   const url = 'https://drive.google.com/uc?export=view&id=' + file.getId();
-  return jsonResponse({ ok: true, url, fileId: file.getId() });
+  return jsonResponse({ ok: true, url, fileId: file.getId(), size: blob.getBytes().length });
+}
+
+function handleListPhotos(user) {
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const folderId = PROPS.getProperty(DRIVE_FOLDER_KEY);
+  if (!folderId) return jsonResponse({ ok: true, photos: [] });
+  const folder = DriveApp.getFolderById(folderId);
+  const ss = getSpreadsheet();
+  const products = sheetToObjects(ss.getSheetByName('Products'));
+  // map fileId -> product usage
+  const usage = {};
+  products.forEach(p => {
+    const fid = p.photo_file_id || '';
+    let idFromUrl = '';
+    if (p.photo_url) {
+      const m = String(p.photo_url).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (m) idFromUrl = m[1];
+    }
+    const key = fid || idFromUrl;
+    if (key) {
+      usage[key] = {
+        product_id: p.id,
+        product_name: p.name,
+        sale_date: p.sale_date,
+        status: p.status,
+        updated_at: p.updated_at
+      };
+    }
+  });
+  const photos = [];
+  const files = folder.getFiles();
+  while (files.hasNext()) {
+    const f = files.next();
+    const id = f.getId();
+    const u = usage[id] || null;
+    photos.push({
+      fileId: id,
+      name: f.getName(),
+      size: f.getSize(),
+      created: f.getDateCreated().toISOString(),
+      url: 'https://drive.google.com/uc?export=view&id=' + id,
+      thumb: 'https://drive.google.com/thumbnail?id=' + id + '&sz=w200',
+      used: !!u,
+      product_name: u ? u.product_name : null,
+      sale_date: u ? u.sale_date : null,
+      last_used: u ? (u.updated_at || u.sale_date) : null
+    });
+  }
+  photos.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+  return jsonResponse({ ok: true, photos });
+}
+
+function handleDeletePhotos(body, user) {
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ids = body.fileIds || [];
+  if (!ids.length) return jsonResponse({ ok: false, error: 'Tidak ada file dipilih' });
+  const ss = getSpreadsheet();
+  const psh = ss.getSheetByName('Products');
+  const products = sheetToObjects(psh);
+  let deleted = 0, skipped = 0;
+  ids.forEach(fid => {
+    // clear product references
+    products.forEach((p, i) => {
+      let match = p.photo_file_id === fid;
+      if (!match && p.photo_url && String(p.photo_url).indexOf(fid) !== -1) match = true;
+      if (match) {
+        const row = findRow(psh, 0, p.id);
+        if (row > 0) {
+          const pu = colIndex(psh, 'photo_url');
+          const pf = colIndex(psh, 'photo_file_id');
+          if (pu >= 0) psh.getRange(row, pu + 1).setValue('');
+          if (pf >= 0) psh.getRange(row, pf + 1).setValue('');
+        }
+      }
+    });
+    try {
+      DriveApp.getFileById(fid).setTrashed(true);
+      deleted++;
+    } catch (e) {
+      skipped++;
+    }
+  });
+  return jsonResponse({ ok: true, deleted, skipped, message: deleted + ' file dihapus' });
 }
 
 function handleNotifications(user) {
   if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
   const ss = getSpreadsheet();
   let notes = sheetToObjects(ss.getSheetByName('Notifications'));
-  notes = notes.filter(n => n.target_role === user.role || n.target_role === 'all');
+  // sales sees admin notifications for preorder/price etc.
+  const roleFilter = user.role === 'sales' ? 'admin' : user.role;
+  notes = notes.filter(n => n.target_role === roleFilter || n.target_role === 'all' || n.target_role === user.role);
   notes.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   return jsonResponse({ ok: true, notifications: notes.slice(0, 50) });
 }

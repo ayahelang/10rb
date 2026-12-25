@@ -29,13 +29,14 @@
     <div class="stats-row no-print" id="stats-row">
       <div class="stat-card"><div class="value" id="st-sold">-</div><div class="label">Terjual</div></div>
       <div class="stat-card"><div class="value" id="st-profit">-</div><div class="label">Profit Kotor</div></div>
+      <div class="stat-card"><div class="value" id="st-net">-</div><div class="label">Profit Bersih</div></div>
       <div class="stat-card"><div class="value" id="st-remain">-</div><div class="label">Sisa Stok</div></div>
-      <div class="stat-card"><div class="value" id="st-products">-</div><div class="label">Produk</div></div>
     </div>
 
     <div class="tabs no-print">
       <button type="button" class="tab active" data-tab="list">Daftar Produk</button>
       <button type="button" class="tab" data-tab="notif">Notifikasi</button>
+      <button type="button" class="tab" data-tab="profile">Profil Saya</button>
     </div>
 
     <div id="tab-list">
@@ -92,7 +93,12 @@
           <input type="number" id="p-price" class="form-control" value="10000" min="1000" step="500" />
         </div>
         <div class="form-group">
-          <label>Foto Produk (opsional, otomatis diperkecil)</label>
+          <label>Harga modal per kemasan (opsional)</label>
+          <input type="number" id="p-cost" class="form-control" min="0" step="100" placeholder="Contoh: 4500" />
+          <p class="hint private">🔒 Data ini dirahasiakan. Admin toko <strong>tidak bisa</strong> melihat harga modal Anda. Dipakai hanya untuk menghitung profit bersih di panel Anda.</p>
+        </div>
+        <div class="form-group">
+          <label>Foto Produk (opsional, auto-kompres ~500KB, maks 2MB)</label>
           <input type="file" id="p-photo" accept="image/*" class="form-control" />
           <img id="p-preview" style="margin-top:0.5rem;max-height:120px;border-radius:8px;display:none;" />
         </div>
@@ -119,6 +125,35 @@
       </div>
     </div>
   </div>
+
+    <div id="tab-profile" style="display:none;">
+      <div class="form-card" style="margin:0;">
+        <h2>Profil Saya</h2>
+        <form id="form-profile">
+          <div class="form-group">
+            <label>Username</label>
+            <input type="text" id="pf-username" class="form-control" disabled />
+          </div>
+          <div class="form-group">
+            <label>Nama</label>
+            <input type="text" id="pf-name" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label>No. HP</label>
+            <input type="tel" id="pf-phone" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label>Password baru (kosongkan jika tidak ganti)</label>
+            <input type="password" id="pf-password" class="form-control" minlength="6" autocomplete="new-password" />
+          </div>
+          <div class="form-group">
+            <label>Ulangi password baru</label>
+            <input type="password" id="pf-password2" class="form-control" minlength="6" autocomplete="new-password" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Simpan Profil</button>
+        </form>
+      </div>
+    </div>
 
   <!-- Print area for approval proof -->
   <div id="print-area" class="print-area" style="display:none;"></div>

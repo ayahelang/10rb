@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Masuk — Toko Merona 10rb</title>
+  <meta name="robots" content="noindex" />
+  <meta property="og:title" content="Masuk — Toko Merona 10rb" />
+  <meta property="og:image" content="https://10rb.silverhawk.web.id/assets/og-image.png" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <a href="index.html" class="logo" style="color:#fff;text-decoration:none;">Merona <span>10rb</span></a>
+      <nav class="nav">
+        <a href="index.html">Katalog</a>
+        <a href="register.html">Daftar</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="form-card">
+      <h2>Masuk</h2>
+      <form id="form-login">
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" class="form-control" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" class="form-control" required autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Masuk</button>
+      </form>
+      <p style="text-align:center;margin-top:1rem;font-size:0.9rem;">
+        Belum punya akun? <a href="register.html">Daftar sebagai penitip</a>
+      </p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>Bagian dari <a href="https://silverhawk.web.id">silverhawk.web.id</a></p>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    document.getElementById('form-login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const res = await Utils.backgroundSave(
+        () => Api.login(username, password),
+        'Berhasil masuk'
+      );
+      if (res && res.ok) {
+        Api.setToken(res.token);
+        if (res.user.role === 'admin') location.href = 'admin.html';
+        else location.href = 'supplier.html';
+      }
+    });
+  </script>
+</body>
+</html>

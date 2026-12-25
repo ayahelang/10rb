@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Daftar Penitip — Toko Merona 10rb</title>
+  <meta name="description" content="Daftar menjadi rekanan/penitip jajanan di Toko Merona 10rb." />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <a href="index.html" class="logo" style="color:#fff;text-decoration:none;">Merona <span>10rb</span></a>
+      <nav class="nav">
+        <a href="index.html">Katalog</a>
+        <a href="login.html">Masuk</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="form-card">
+      <h2>Daftar sebagai Penitip</h2>
+      <p style="font-size:0.9rem;color:var(--muted);margin-bottom:1rem;text-align:center;">
+        Bergabung untuk menitipkan jajanan ke Toko Merona. Pantau stok & profit dari HP.
+      </p>
+      <form id="form-reg">
+        <div class="form-group">
+          <label for="name">Nama Lengkap</label>
+          <input type="text" id="name" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" class="form-control" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="phone">No. WhatsApp / HP</label>
+          <input type="tel" id="phone" class="form-control" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" class="form-control" required minlength="6" autocomplete="new-password" />
+        </div>
+        <div class="form-group">
+          <label for="password2">Ulangi Password</label>
+          <input type="password" id="password2" class="form-control" required minlength="6" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Daftar</button>
+      </form>
+      <p style="text-align:center;margin-top:1rem;font-size:0.9rem;">
+        Sudah punya akun? <a href="login.html">Masuk</a>
+      </p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>Bagian dari <a href="https://silverhawk.web.id">silverhawk.web.id</a></p>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    document.getElementById('form-reg').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('name').value.trim();
+      const username = document.getElementById('username').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const password = document.getElementById('password').value;
+      const password2 = document.getElementById('password2').value;
+      if (password !== password2) {
+        Utils.toast('Password tidak sama', 'error');
+        return;
+      }
+      const res = await Utils.backgroundSave(
+        () => Api.register({ name, username, phone, password }),
+        'Registrasi berhasil! Silakan masuk.'
+      );
+      if (res && res.ok) {
+        setTimeout(() => location.href = 'login.html', 1200);
+      }
+    });
+  </script>
+</body>
+</html>

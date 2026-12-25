@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /supplier.html
+Disallow: /login.html
+Disallow: /register.html
+
+Sitemap: https://10rb.silverhawk.web.id/sitemap.xml

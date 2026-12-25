@@ -1,1 +1,123 @@
-haloooo
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Toko Merona 10rb — Serba Rp10.000 | Katalog Jajanan</title>
+  <meta name="description" content="Portal katalog jajanan serba Rp10.000 Toko Merona. Lihat stok terkini, pre-order, dan info turun harga. Bagian dari silverhawk.web.id" />
+  <meta name="keywords" content="toko merona, jajanan 10rb, serba 10 ribu, katalog jajanan, penitip, silverhawk" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://10rb.silverhawk.web.id/" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://10rb.silverhawk.web.id/" />
+  <meta property="og:title" content="Toko Merona 10rb — Serba Rp10.000" />
+  <meta property="og:description" content="Katalog jajanan serba sepuluh ribu. Pre-order & pantau stok real-time." />
+  <meta property="og:image" content="https://10rb.silverhawk.web.id/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:site_name" content="Toko Merona 10rb" />
+  <meta property="og:locale" content="id_ID" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Toko Merona 10rb — Serba Rp10.000" />
+  <meta name="twitter:description" content="Katalog jajanan serba sepuluh ribu. Pre-order & pantau stok." />
+  <meta name="twitter:image" content="https://10rb.silverhawk.web.id/assets/og-image.png" />
+
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="apple-touch-icon" href="assets/favicon.svg" />
+  <meta name="theme-color" content="#e11d48" />
+
+  <link rel="stylesheet" href="css/styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Store",
+    "name": "Toko Merona 10rb",
+    "description": "Toko jajanan serba Rp10.000 dengan sistem konsinyasi",
+    "url": "https://10rb.silverhawk.web.id",
+    "parentOrganization": {
+      "@type": "Organization",
+      "name": "Silverhawk",
+      "url": "https://silverhawk.web.id"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="header no-print">
+    <div class="header-inner">
+      <div class="logo">Merona <span>10rb</span></div>
+      <nav class="nav">
+        <a href="index.html">Katalog</a>
+        <a href="login.html">Masuk</a>
+        <a href="register.html">Daftar Penitip</a>
+        <button type="button" id="btn-refresh" class="btn btn-sm" style="background:rgba(255,255,255,0.2);border:none;color:#fff;">↻ Refresh</button>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero no-print">
+    <h1>Jajanan Serba Rp10.000</h1>
+    <p>Pilih jajanan favorit, pre-order biar tidak kehabisan, atau datang langsung ke toko. Stok diperbarui setiap refresh.</p>
+    <div class="filter-bar" style="justify-content:center;max-width:480px;margin:0 auto;">
+      <input type="date" id="filter-date" class="form-control" />
+      <input type="search" id="filter-q" class="form-control" placeholder="Cari produk / nama..." />
+    </div>
+  </section>
+
+  <main class="container">
+    <div id="catalog" class="grid">
+      <div class="empty">Memuat katalog...</div>
+    </div>
+  </main>
+
+  <footer class="footer no-print">
+    <p>Bagian dari <a href="https://silverhawk.web.id" target="_blank" rel="noopener">silverhawk.web.id</a></p>
+    <p>© <span id="year"></span> Toko Merona 10rb</p>
+  </footer>
+
+  <!-- Pre-order modal -->
+  <div id="modal-preorder" class="modal-backdrop">
+    <div class="modal">
+      <h3>Pre-Order</h3>
+      <p id="po-product-name" style="margin-bottom:1rem;font-weight:600;"></p>
+      <div class="form-group">
+        <label>Nama Anda</label>
+        <input type="text" id="po-name" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label>No. WhatsApp / HP</label>
+        <input type="tel" id="po-phone" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label>Jumlah</label>
+        <input type="number" id="po-qty" class="form-control" min="1" value="1" />
+      </div>
+      <div class="form-group">
+        <label>Metode Pembayaran</label>
+        <select id="po-pay" class="form-control">
+          <option value="QRIS">QRIS</option>
+          <option value="DANA">DANA</option>
+          <option value="GoPay">GoPay</option>
+        </select>
+      </div>
+      <p style="font-size:0.85rem;color:var(--muted);margin-bottom:1rem;">Setelah submit, admin akan menghubungi untuk konfirmasi pembayaran. Barang dijamin tersedia besok pagi.</p>
+      <div style="display:flex;gap:0.5rem;">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>
+        <button type="button" class="btn btn-primary" id="btn-po-submit" style="flex:1;">Kirim Pre-Order</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/catalog.js"></script>
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>

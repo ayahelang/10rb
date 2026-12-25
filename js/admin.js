@@ -8,6 +8,10 @@
   let approveTarget = null;
   let photos = [];
   let selectedPhotos = new Set();
+  let adminProducts = [];
+  let filteredAProducts = [];
+  let aSortKey = 'sale_date', aSortDir = 'desc';
+  let aPhotoData = null;
 
   function isFullAdmin() { return user && user.role === 'admin'; }
 
@@ -157,7 +161,7 @@
       return `<tr>
         <td>${esc(u.username)}</td>
         <td>${esc(u.name)}</td>
-        <td>${esc(u.phone)}</td>
+        <td>${Utils.waLink(u.phone)}</td>
         <td>${roleLabel}</td>
         <td>${active ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-danger">Nonaktif</span>'}</td>
         <td style="white-space:nowrap;">
@@ -345,17 +349,148 @@
     return d.innerHTML;
   }
 
+
+  async function loadAdminProducts() {
+    if (!isFullAdmin()) return;
+    const res = await Api.products({ all: 'true' });
+    if (!res.ok) {
+      Utils.qs('#aprod-tbody').innerHTML = '<tr><td colspan="9">Gagal</td></tr>';
+      return;
+    }
+    adminProducts = (res.products || []).map(p => Object.assign({}, p, {
+      remaining: p.remaining != null ? p.remaining : ((Number(p.qty_approved)||0)-(Number(p.qty_sold)||0)),
+      qty_approved: Number(p.qty_approved)||0,
+      qty_sold: Number(p.qty_sold)||0,
+      price: Number(p.price)||10000
+    }));
+    applyAProductFilter();
+  }
+
+  function applyAProductFilter() {
+    const q = (Utils.qs('#aprod-search')?.value || '').toLowerCase().trim();
+    const st = Utils.qs('#aprod-status')?.value || '';
+    const dt = Utils.qs('#aprod-date')?.value || '';
+    filteredAProducts = adminProducts.filter(p => {
+      if (st && p.status !== st) return false;
+      if (dt && p.sale_date !== dt) return false;
+      if (q && !(
+        (p.name||'').toLowerCase().includes(q) ||
+        (p.supplier_name||'').toLowerCase().includes(q) ||
+        (p.barcode||'').toLowerCase().includes(q)
+      )) return false;
+      return true;
+    });
+    filteredAProducts = Utils.sortBy(filteredAProducts, aSortKey, aSortDir);
+    const tbody = Utils.qs('#aprod-tbody');
+    if (!filteredAProducts.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="empty">Tidak ada data</td></tr>';
+      return;
+    }
+    tbody.innerHTML = filteredAProducts.map(p => {
+      const img = p.photo_url || 'assets/placeholder.svg';
+      const statusBadge = {
+        pending: '<span class="badge badge-warning">Menunggu</span>',
+        approved: '<span class="badge badge-success">Disetujui</span>',
+        partial: '<span class="badge badge-info">Sebagian</span>'
+      }[p.status] || p.status;
+      return `<tr>
+        <td><div class="product-cell">
+          <img class="thumb" src="${img}" loading="lazy" onerror="this.src='assets/placeholder.svg'" />
+          <div><strong>${esc(p.name)}</strong><br><small style="color:var(--muted)">${esc(p.barcode||'')}</small></div>
+        </div></td>
+        <td>${esc(p.supplier_name)}</td>
+        <td>${Utils.formatDate(p.sale_date)}</td>
+        <td>${p.qty_approved}</td>
+        <td>${p.qty_sold}</td>
+        <td><strong>${p.remaining}</strong></td>
+        <td>${Utils.formatRp(p.price)}<br><small style="color:var(--muted)">Titip ${Utils.formatRp(1000)}</small></td>
+        <td>${statusBadge}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-sm btn-outline" data-aedit="${p.id}">Edit</button>
+          <button type="button" class="btn btn-sm btn-outline" data-adel="${p.id}" style="color:var(--danger);">Hapus</button>
+        </td>
+      </tr>`;
+    }).join('');
+    Utils.qsa('[data-aedit]').forEach(b => b.addEventListener('click', () => openAEdit(b.dataset.aedit)));
+    Utils.qsa('[data-adel]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Hapus produk? Foto Drive ikut dihapus.')) return;
+      const r = await Utils.backgroundSave(() => Api.deleteProduct(b.dataset.adel), 'Dihapus');
+      if (r && r.ok) loadAdminProducts();
+    }));
+  }
+
+  function openAEdit(id) {
+    const p = adminProducts.find(x => x.id === id);
+    if (!p) return;
+    Utils.qs('#ap-id').value = p.id;
+    Utils.qs('#ap-name').value = p.name || '';
+    Utils.qs('#ap-desc').value = p.description || '';
+    Utils.qs('#ap-price').value = p.price || 10000;
+    Utils.qs('#ap-date').value = p.sale_date || '';
+    aPhotoData = null;
+    const prev = Utils.qs('#ap-preview');
+    if (p.photo_url) { prev.src = p.photo_url; prev.style.display = 'block'; }
+    else { prev.style.display = 'none'; }
+    Utils.qs('#ap-photo').value = '';
+    Utils.qs('#modal-aproduct').classList.add('show');
+  }
+  window.closeAProductModal = function () {
+    Utils.qs('#modal-aproduct').classList.remove('show');
+  };
+
+  Utils.qs('#ap-photo')?.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      aPhotoData = await Utils.resizeImage(file);
+      const prev = Utils.qs('#ap-preview');
+      prev.src = aPhotoData; prev.style.display = 'block';
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  });
+
+  Utils.qs('#form-aproduct')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = Utils.qs('#ap-id').value;
+    const payload = {
+      id,
+      name: Utils.qs('#ap-name').value.trim(),
+      description: Utils.qs('#ap-desc').value.trim(),
+      price: Number(Utils.qs('#ap-price').value) || 10000,
+      sale_date: Utils.qs('#ap-date').value
+    };
+    if (aPhotoData) {
+      Utils.showSaving();
+      const up = await Api.upload(aPhotoData);
+      if (up.ok) { payload.photo_url = up.url; payload.photo_file_id = up.fileId || ''; }
+      else { Utils.hideSaving(); Utils.toast('Upload gagal', 'error'); return; }
+    }
+    const res = await Utils.backgroundSave(() => Api.updateProduct(payload), 'Produk diperbarui, penitip mendapat notifikasi');
+    if (res && res.ok) { closeAProductModal(); loadAdminProducts(); }
+  });
+
+  Utils.qs('#aprod-search')?.addEventListener('input', Utils.debounce(applyAProductFilter, 200));
+  Utils.qs('#aprod-status')?.addEventListener('change', applyAProductFilter);
+  Utils.qs('#aprod-date')?.addEventListener('change', applyAProductFilter);
+  setTimeout(() => {
+    if (Utils.qs('#aprod-table')) {
+      Utils.enableTableSort(Utils.qs('#aprod-table'), (key, dir) => {
+        aSortKey = key; aSortDir = dir; applyAProductFilter();
+      });
+    }
+  }, 100);
+
   // Tabs
   Utils.qsa('.tab').forEach(tab => {
     tab.addEventListener('click', () => {
       Utils.qsa('.tab').forEach(t => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.dataset.tab;
-      ['sales', 'approve', 'users', 'photos', 'profile', 'notif'].forEach(t => {
+      ['sales', 'approve', 'products', 'users', 'photos', 'profile', 'notif'].forEach(t => {
         const el = Utils.qs('#tab-' + t);
         if (el) el.style.display = t === name ? 'block' : 'none';
       });
       if (name === 'approve') loadPending();
+      if (name === 'products') loadAdminProducts();
       if (name === 'users') loadUsers();
       if (name === 'photos') loadPhotos();
       if (name === 'profile') fillProfile();
@@ -369,6 +504,7 @@
     loadProductsForSale();
     const active = Utils.qs('.tab.active')?.dataset.tab;
     if (active === 'approve') loadPending();
+    if (active === 'products') loadAdminProducts();
     if (active === 'users') loadUsers();
     if (active === 'photos') loadPhotos();
     if (active === 'notif') loadNotif();

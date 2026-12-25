@@ -233,6 +233,10 @@ function handleRequest(e, method) {
         return handleDeletePhotos(body, user);
       case 'updateproduct':
         return handleUpdateProduct(body, user);
+      case 'deleteproduct':
+        return handleDeleteProduct(body, user);
+      case 'mysales':
+        return handleMySales(body, user);
       case 'init':
         getSpreadsheet(); // ensure migration
         return jsonResponse({ ok: true, message: 'DB ready', spreadsheetId: PROPS.getProperty(SS_KEY) });
@@ -376,21 +380,167 @@ function handleSubmitProduct(body, user) {
 }
 
 function handleUpdateProduct(body, user) {
-  if (!user || user.role !== 'supplier') return jsonResponse({ ok: false, error: 'Unauthorized' });
+  if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
   const ss = getSpreadsheet();
   const sh = ss.getSheetByName('Products');
   const row = findRow(sh, 0, body.id);
   if (row < 0) return jsonResponse({ ok: false, error: 'Produk tidak ditemukan' });
-  const data = sh.getRange(row, 1, 1, sh.getLastColumn()).getValues()[0];
-  if (String(data[1]) !== String(user.id)) return jsonResponse({ ok: false, error: 'Bukan produk Anda' });
-  // allow update cost_price anytime (private)
-  const ci = colIndex(sh, 'cost_price');
-  if (ci >= 0 && body.cost_price !== undefined) {
-    sh.getRange(row, ci + 1).setValue(body.cost_price === '' ? '' : Number(body.cost_price));
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const data = sh.getRange(row, 1, 1, headers.length).getValues()[0];
+  const idx = (name) => headers.indexOf(name);
+  const supplierId = String(data[idx('supplier_id')]);
+  const isOwner = user.role === 'supplier' && supplierId === String(user.id);
+  const isAdmin = isFullAdmin(user);
+  if (!isOwner && !isAdmin) return jsonResponse({ ok: false, error: 'Unauthorized' });
+
+  // cost_price: only supplier owner
+  if (isOwner && body.cost_price !== undefined) {
+    const ci = idx('cost_price');
+    if (ci >= 0) sh.getRange(row, ci + 1).setValue(body.cost_price === '' ? '' : Number(body.cost_price));
   }
-  const ui = colIndex(sh, 'updated_at');
-  if (ui >= 0) sh.getRange(row, ui + 1).setValue(new Date().toISOString());
-  return jsonResponse({ ok: true, message: 'Harga modal diperbarui (rahasia, hanya Anda yang melihat)' });
+
+  // content fields that may need re-approval when supplier edits
+  let needsReapprove = false;
+  const setCol = (name, val) => {
+    const i = idx(name);
+    if (i >= 0) sh.getRange(row, i + 1).setValue(val);
+  };
+
+  if (body.name !== undefined && body.name !== '') {
+    setCol('name', body.name);
+    if (isOwner) needsReapprove = true;
+  }
+  if (body.description !== undefined) {
+    setCol('description', body.description);
+    if (isOwner) needsReapprove = true;
+  }
+  if (body.qty_planned !== undefined && isOwner) {
+    setCol('qty_planned', Number(body.qty_planned) || 0);
+    needsReapprove = true;
+  }
+  if (body.sale_date !== undefined && body.sale_date !== '') {
+    setCol('sale_date', body.sale_date);
+    if (isOwner) needsReapprove = true;
+  }
+  // retail price (harga jual ke pembeli), default 10000; toko always gets 1000
+  if (body.price !== undefined && Number(body.price) >= 1000) {
+    setCol('price', Number(body.price));
+  }
+
+  // photo replace: delete old drive file
+  if (body.photo_url !== undefined) {
+    const oldFid = data[idx('photo_file_id')] || '';
+    let oldFromUrl = '';
+    const oldUrl = data[idx('photo_url')] || '';
+    const m = String(oldUrl).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (m) oldFromUrl = m[1];
+    const toTrash = body.photo_file_id !== oldFid ? (oldFid || oldFromUrl) : '';
+    if (toTrash && body.photo_url) {
+      try { DriveApp.getFileById(toTrash).setTrashed(true); } catch (e) {}
+    }
+    setCol('photo_url', body.photo_url || '');
+    setCol('photo_file_id', body.photo_file_id || '');
+    if (isOwner) needsReapprove = true;
+  }
+
+  if (needsReapprove && isOwner) {
+    setCol('status', 'pending');
+    // reset approved qty when content changes — admin must re-count
+    // keep qty_sold as historical; qty_approved stays until re-approve overwrites
+    const nsh = ss.getSheetByName('Notifications');
+    nsh.appendRow([
+      Utilities.getUuid(), 'product_edited', 'admin',
+      'Produk diubah oleh penitip, perlu approve ulang: ' + (body.name || data[idx('name')]),
+      body.id, supplierId, 'false', new Date().toISOString()
+    ]);
+  }
+
+  if (isAdmin && (body.name || body.description || body.photo_url !== undefined)) {
+    const nsh = ss.getSheetByName('Notifications');
+    nsh.appendRow([
+      Utilities.getUuid(), 'product_edited_admin', 'supplier',
+      'Admin memperbarui produk: ' + (body.name || data[idx('name')]),
+      body.id, supplierId, 'false', new Date().toISOString()
+    ]);
+  }
+
+  setCol('updated_at', new Date().toISOString());
+  const msg = needsReapprove
+    ? 'Perubahan disimpan. Status kembali menunggu approval admin.'
+    : 'Produk diperbarui';
+  return jsonResponse({ ok: true, message: msg, reapprove: needsReapprove });
+}
+
+function handleDeleteProduct(body, user) {
+  if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  const sh = ss.getSheetByName('Products');
+  const row = findRow(sh, 0, body.id);
+  if (row < 0) return jsonResponse({ ok: false, error: 'Tidak ditemukan' });
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const data = sh.getRange(row, 1, 1, headers.length).getValues()[0];
+  const idx = (name) => headers.indexOf(name);
+  const supplierId = String(data[idx('supplier_id')]);
+  const isOwner = user.role === 'supplier' && supplierId === String(user.id);
+  if (!isOwner && !isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  // trash photo
+  const fid = data[idx('photo_file_id')] || '';
+  const url = data[idx('photo_url')] || '';
+  let delId = fid;
+  if (!delId) {
+    const m = String(url).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (m) delId = m[1];
+  }
+  if (delId) { try { DriveApp.getFileById(delId).setTrashed(true); } catch (e) {} }
+  sh.deleteRow(row);
+  return jsonResponse({ ok: true, message: 'Produk dihapus' });
+}
+
+function handleMySales(body, user) {
+  if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  const products = sheetToObjects(ss.getSheetByName('Products'));
+  const sales = sheetToObjects(ss.getSheetByName('Sales'));
+  const users = sheetToObjects(ss.getSheetByName('Users'));
+  let mineIds = {};
+  if (user.role === 'supplier') {
+    products.filter(p => p.supplier_id === user.id).forEach(p => { mineIds[p.id] = p; });
+  } else if (isFullAdmin(user) || user.role === 'sales') {
+    products.forEach(p => { mineIds[p.id] = p; });
+  } else {
+    return jsonResponse({ ok: false, error: 'Unauthorized' });
+  }
+  let list = sales.filter(s => mineIds[s.product_id]);
+  if (body.date) {
+    list = list.filter(s => String(s.sold_at || '').slice(0, 10) === body.date);
+  }
+  if (body.date_from) {
+    list = list.filter(s => String(s.sold_at || '').slice(0, 10) >= body.date_from);
+  }
+  if (body.date_to) {
+    list = list.filter(s => String(s.sold_at || '').slice(0, 10) <= body.date_to);
+  }
+  list = list.map(s => {
+    const p = mineIds[s.product_id] || {};
+    const admin = users.find(u => u.id === s.admin_id);
+    const price = Number(p.price) || 10000;
+    const qty = Number(s.qty) || 0;
+    return {
+      id: s.id,
+      product_id: s.product_id,
+      product_name: p.name || '',
+      qty: qty,
+      sold_at: s.sold_at,
+      note: s.note || '',
+      admin_name: admin ? admin.name : '',
+      price: price,
+      supplier_receive: qty * (price - 1000),
+      toko_share: qty * 1000
+    };
+  });
+  list.sort((a, b) => String(b.sold_at || '').localeCompare(String(a.sold_at || '')));
+  // limit history to last 500 rows for performance
+  return jsonResponse({ ok: true, sales: list.slice(0, 500) });
 }
 
 function handleApproveProduct(body, user) {

@@ -97,6 +97,12 @@ const Api = {
   updateProduct(data) {
     return this.call('updateproduct', data);
   },
+  deleteProduct(id) {
+    return this.call('deleteproduct', { id });
+  },
+  mySales(params = {}) {
+    return this.call('mysales', params);
+  },
   ping() {
     return this.call('ping');
   }

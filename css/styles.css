@@ -428,3 +428,32 @@ tr:hover td { background: #fff7f7; }
   border-radius: 8px;
   margin-top: 0.5rem;
 }
+
+th[data-sort] { user-select: none; white-space: nowrap; }
+th[data-sort]:hover { background: #ffe4e6; }
+.sort-ind { font-size: 0.75em; opacity: 0.6; }
+.wa-link { color: #128c7e; font-weight: 600; text-decoration: none; }
+.wa-link:hover { text-decoration: underline; }
+.thumb {
+  width: 48px; height: 48px; object-fit: cover; border-radius: 8px;
+  background: #fce7f3; flex-shrink: 0;
+}
+.product-cell { display: flex; align-items: center; gap: 0.6rem; }
+.profile-wrap {
+  display: flex; justify-content: center; padding: 0.5rem 0 1.5rem;
+}
+.profile-wrap .form-card { width: 100%; max-width: 420px; margin: 0; }
+.price-scheme {
+  background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px;
+  padding: 0.75rem 1rem; font-size: 0.85rem; margin-bottom: 1rem;
+}
+.price-scheme strong { color: var(--primary-dark); }
+.guide-box {
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 1.25rem 1.5rem; max-width: 720px; margin: 1.5rem auto;
+  box-shadow: var(--shadow); line-height: 1.6;
+}
+.guide-box h2 { color: var(--primary); margin-bottom: 0.75rem; }
+.guide-box h3 { margin: 1.25rem 0 0.5rem; font-size: 1.05rem; }
+.guide-box ul { padding-left: 1.25rem; margin: 0.35rem 0 0.75rem; }
+.guide-box li { margin-bottom: 0.35rem; }

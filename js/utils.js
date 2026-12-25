@@ -195,5 +195,65 @@ const Utils = {
 
   generateBarcodeValue() {
     return 'TM' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+  },
+
+  /** Clickable WhatsApp link */
+  waLink(phone, label) {
+    if (!phone) return '-';
+    const num = String(phone).replace(/\D/g, '');
+    if (!num) return this.escapeHtml(phone);
+    let wa = num;
+    if (wa.startsWith('0')) wa = '62' + wa.slice(1);
+    if (!wa.startsWith('62')) wa = '62' + wa;
+    const text = label || phone;
+    return '<a href="https://wa.me/' + wa + '" target="_blank" rel="noopener" class="wa-link">' + this.escapeHtml(text) + '</a>';
+  },
+
+  escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  },
+
+  /**
+   * Make table headers sortable. opts: { onSort(key, dir) }
+   * Headers need data-sort="fieldName"
+   */
+  enableTableSort(table, onSort) {
+    if (!table) return;
+    table.querySelectorAll('th[data-sort]').forEach(th => {
+      th.style.cursor = 'pointer';
+      th.title = 'Klik untuk sortir';
+      if (!th.querySelector('.sort-ind')) {
+        const ind = document.createElement('span');
+        ind.className = 'sort-ind';
+        ind.textContent = ' ⇅';
+        th.appendChild(ind);
+      }
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        const dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
+        table.querySelectorAll('th[data-sort]').forEach(h => {
+          h.dataset.dir = '';
+          const i = h.querySelector('.sort-ind');
+          if (i) i.textContent = ' ⇅';
+        });
+        th.dataset.dir = dir;
+        const i = th.querySelector('.sort-ind');
+        if (i) i.textContent = dir === 'asc' ? ' ↑' : ' ↓';
+        onSort(key, dir);
+      });
+    });
+  },
+
+  sortBy(list, key, dir) {
+    const mul = dir === 'asc' ? 1 : -1;
+    return list.slice().sort((a, b) => {
+      let va = a[key], vb = b[key];
+      if (va == null) va = '';
+      if (vb == null) vb = '';
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul;
+      return String(va).localeCompare(String(vb), 'id', { numeric: true }) * mul;
+    });
   }
 };

@@ -719,3 +719,67 @@ th[data-sort]:hover { background: #ffe4e6; }
   padding: 0.75rem;
   margin: 0.75rem 0;
 }
+
+
+/* Guide accordion (panduan.html) */
+.guide-acc {
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  margin: 0.85rem 0;
+  background: #fff;
+  overflow: hidden;
+}
+.guide-acc + .guide-acc { margin-top: 0.75rem; }
+.guide-acc-sum {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.95rem 1rem;
+  font-size: 1rem;
+  user-select: none;
+  background: linear-gradient(180deg, #fff 0%, #fafafa 100%);
+}
+.guide-acc-sum::-webkit-details-marker { display: none; }
+.guide-acc-sum::marker { content: ''; }
+.guide-acc-sum strong { display: block; color: var(--primary, #e11d48); font-size: 1.02rem; }
+.guide-acc-sum small { display: block; color: var(--muted, #6b7280); font-size: 0.82rem; margin-top: 0.15rem; font-weight: 400; }
+.guide-acc-icon {
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background: var(--primary, #e11d48);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.1rem;
+}
+.guide-acc-sum::after {
+  content: '▸';
+  margin-left: auto;
+  color: var(--muted, #6b7280);
+  font-size: 1.1rem;
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+.guide-acc[open] > .guide-acc-sum::after { transform: rotate(90deg); }
+.guide-acc[open] > .guide-acc-sum { border-bottom: 1px solid var(--border, #e5e7eb); background: #fff; }
+.guide-acc-body { padding: 0.85rem 1.1rem 1.15rem; font-size: 0.95rem; line-height: 1.55; }
+.guide-acc-body h3 { margin: 1.1rem 0 0.4rem; font-size: 1.02rem; color: var(--text, #111); }
+.guide-acc-body h3:first-child { margin-top: 0.25rem; }
+.guide-acc-body ul, .guide-acc-body ol { padding-left: 1.25rem; margin: 0.35rem 0 0.65rem; }
+.guide-acc-body li { margin-bottom: 0.35rem; }
+.guide-quote {
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.75rem 0.9rem;
+  background: #f9fafb;
+  border-left: 3px solid var(--primary, #e11d48);
+  border-radius: 0 8px 8px 0;
+  font-size: 0.9rem;
+  color: #374151;
+}

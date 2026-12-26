@@ -78,3 +78,13 @@ Login sebagai admin → atau langsung edit di sheet Users (ganti `password_hash`
 
 ---
 © Toko Merona · bagian dari silverhawk.web.id
+
+
+## Proteksi (Silverhawk Lock)
+
+Menggunakan [Silverhawk Lock](https://silverhawk.web.id/lock/) mode **normal** (disarankan untuk app/tool):
+
+- Blok klik kanan, shortcut view-source, anti drag gambar, watermark
+- **Tidak** memakai mode aggressive/ultimate agar deteksi DevTools tidak salah trigger di mobile (geser multi-jari, dsb.)
+
+File dimuat dari CDN Silverhawk (`lock.css` + `lock.js`).

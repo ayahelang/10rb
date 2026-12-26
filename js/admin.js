@@ -479,18 +479,95 @@
     }
   }, 100);
 
+
+  async function loadPreOrders() {
+    const res = await Api.preOrders();
+    const tbody = Utils.qs('#preorder-tbody');
+    if (!tbody) return;
+    if (!res.ok) { tbody.innerHTML = '<tr><td colspan="7">Gagal</td></tr>'; return; }
+    const list = res.orders || [];
+    if (!list.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Belum ada pre-order</td></tr>'; return; }
+    tbody.innerHTML = list.map(o => {
+      const phone = String(o.buyer_phone || '').replace(/^'/, '');
+      const st = o.status || o.payment_status || '';
+      const proof = o.payment_proof_url
+        ? `<a href="${Utils.driveImgUrl(o.payment_proof_url || o.payment_proof_file_id, 'w800')}" target="_blank" rel="noopener">Lihat bukti</a>`
+        : '-';
+      return `<tr>
+        <td>${Utils.formatDate(o.created_at)} ${Utils.formatTime(o.created_at)}</td>
+        <td>${esc(o.buyer_name)}<br>${Utils.waLink(phone)}</td>
+        <td>${esc(o.product_name)}</td>
+        <td>${o.qty}</td>
+        <td>${Utils.formatRp(o.payment_amount || 0)}<br><small>${esc(o.payment_method)}</small><br>${proof}</td>
+        <td>${esc(st)}</td>
+        <td style="white-space:nowrap;">
+          ${st !== 'approved' ? `<button type="button" class="btn btn-sm btn-primary" data-po-ok="${o.id}">Approve</button>
+          <button type="button" class="btn btn-sm btn-outline" data-po-no="${o.id}">Belum bayar</button>` : '✓'}
+        </td>
+      </tr>`;
+    }).join('');
+    Utils.qsa('[data-po-ok]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Setujui pre-order & kurangi stok?')) return;
+      const r = await Utils.backgroundSave(() => Api.approvePreOrder({ id: b.dataset.poOk, op: 'approve' }), 'Disetujui');
+      if (r && r.ok) loadPreOrders();
+    }));
+    Utils.qsa('[data-po-no]').forEach(b => b.addEventListener('click', async () => {
+      const r = await Utils.backgroundSave(() => Api.approvePreOrder({ id: b.dataset.poNo, op: 'unpaid' }), 'Ditandai belum bayar');
+      if (r && r.ok) {
+        if (r.wa_url) window.open(r.wa_url, '_blank');
+        loadPreOrders();
+      }
+    }));
+  }
+
+  async function loadStoreForm() {
+    const res = await Api.storeProfile();
+    if (!res.ok) return;
+    const p = (res.profiles || [])[0];
+    if (!p) return;
+    const set = (id, v) => { const el = Utils.qs(id); if (el) el.value = v || ''; };
+    set('#st-id', p.id);
+    set('#st-title', p.title);
+    set('#st-hours', p.open_hours || '06.00–12.00 WIB');
+    set('#st-address', p.address);
+    set('#st-maps', p.maps_url);
+    set('#st-area', p.area_desc);
+    set('#st-nearby', p.nearby);
+    set('#st-traffic', p.traffic_note);
+  }
+
+  Utils.qs('#form-store')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = Utils.qs('#st-id')?.value || '';
+    const data = {
+      op: id ? 'update' : 'create',
+      id,
+      title: Utils.qs('#st-title')?.value.trim() || '',
+      open_hours: Utils.qs('#st-hours')?.value.trim() || '',
+      address: Utils.qs('#st-address')?.value.trim() || '',
+      maps_url: Utils.qs('#st-maps')?.value.trim() || '',
+      area_desc: Utils.qs('#st-area')?.value.trim() || '',
+      nearby: Utils.qs('#st-nearby')?.value.trim() || '',
+      traffic_note: Utils.qs('#st-traffic')?.value.trim() || ''
+    };
+    const res = await Utils.backgroundSave(() => Api.crudStoreProfile(data), 'Profil toko disimpan');
+    if (res && res.ok && res.id && Utils.qs('#st-id')) Utils.qs('#st-id').value = res.id;
+  });
+
   // Tabs
   Utils.qsa('.tab').forEach(tab => {
     tab.addEventListener('click', () => {
       Utils.qsa('.tab').forEach(t => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.dataset.tab;
-      ['sales', 'approve', 'products', 'users', 'photos', 'profile', 'notif'].forEach(t => {
+      ['sales', 'approve', 'products', 'preorders', 'store', 'users', 'photos', 'profile', 'notif'].forEach(t => {
         const el = Utils.qs('#tab-' + t);
         if (el) el.style.display = t === name ? 'block' : 'none';
       });
       if (name === 'approve') loadPending();
       if (name === 'products') loadAdminProducts();
+      if (name === 'preorders') loadPreOrders();
+      if (name === 'store') loadStoreForm();
       if (name === 'users') loadUsers();
       if (name === 'photos') loadPhotos();
       if (name === 'profile') fillProfile();
@@ -505,6 +582,7 @@
     const active = Utils.qs('.tab.active')?.dataset.tab;
     if (active === 'approve') loadPending();
     if (active === 'products') loadAdminProducts();
+    if (active === 'preorders') loadPreOrders();
     if (active === 'users') loadUsers();
     if (active === 'photos') loadPhotos();
     if (active === 'notif') loadNotif();

@@ -42,7 +42,7 @@ const Utils = {
     el._t = setTimeout(() => el.classList.remove('show'), duration);
   },
 
-  showSaving(tipIndex) {
+  showSaving(tipIndex, title) {
     const tips = CONFIG.SAVE_TIPS;
     const tip = tips[(tipIndex || Math.floor(Math.random() * tips.length)) % tips.length];
     let overlay = document.getElementById('save-overlay');
@@ -52,11 +52,13 @@ const Utils = {
       overlay.innerHTML = `
         <div class="save-box">
           <div class="spinner"></div>
-          <p class="save-title">Menyimpan data...</p>
+          <p class="save-title" id="save-title-text">Menyiapkan data...</p>
           <p class="save-tip"></p>
         </div>`;
       document.body.appendChild(overlay);
     }
+    const titleEl = overlay.querySelector('#save-title-text') || overlay.querySelector('.save-title');
+    if (titleEl) titleEl.textContent = title || 'Menyiapkan data...';
     overlay.querySelector('.save-tip').textContent = tip;
     overlay.classList.add('show');
   },
@@ -71,16 +73,17 @@ const Utils = {
    * Returns dataURL jpeg
    */
   async resizeImage(file, opts = {}) {
-    const maxBytes = opts.maxBytes || 500 * 1024;
-    const hardMax = opts.hardMax || 2 * 1024 * 1024;
-    const maxW = opts.maxWidth || 1000;
-    const maxH = opts.maxHeight || 1000;
+    // Target simpan ke Drive < 100KB; sumber maks 500KB
+    const maxBytes = opts.maxBytes || 100 * 1024;
+    const hardMax = opts.hardMax || 500 * 1024;
+    const maxW = opts.maxWidth || 800;
+    const maxH = opts.maxHeight || 800;
 
     if (!file || !file.type.startsWith('image/')) {
       throw new Error('Bukan file gambar');
     }
     if (file.size > hardMax) {
-      throw new Error('File terlalu besar (maks 2 MB). Pilih foto yang lebih kecil.');
+      throw new Error('File terlalu besar (maks 500 KB). Pilih/kompres foto lebih kecil dulu.');
     }
 
     const loadImg = (src) => new Promise((resolve, reject) => {
@@ -127,8 +130,8 @@ const Utils = {
         size = dataUrlSize(dataUrl);
       }
 
-      if (size > maxBytes * 1.2) {
-        throw new Error('Tidak bisa mengompres ke ~500KB. Coba foto lain yang lebih sederhana.');
+      if (size > maxBytes * 1.15) {
+        throw new Error('Tidak bisa mengompres di bawah 100KB. Coba foto lebih sederhana atau resolusi lebih rendah.');
       }
 
       return dataUrl;
@@ -195,6 +198,26 @@ const Utils = {
 
   generateBarcodeValue() {
     return 'TM' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+  },
+
+  /** Reliable display URL for Google Drive images */
+  driveImgUrl(urlOrId, size) {
+    if (!urlOrId) return 'assets/placeholder.svg';
+    let id = '';
+    const s = String(urlOrId);
+    if (/^[a-zA-Z0-9_-]{20,}$/.test(s) && !s.includes('/')) id = s;
+    else {
+      const m = s.match(/[?&]id=([a-zA-Z0-9_-]+)/) || s.match(/\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id%3D([a-zA-Z0-9_-]+)/);
+      if (m) id = m[1];
+    }
+    if (!id) return s; // external url
+    const sz = size || 'w600';
+    return 'https://drive.google.com/thumbnail?id=' + id + '&sz=' + sz;
+  },
+
+  /** Keep leading zero on phone input display */
+  normalizePhoneInput(val) {
+    return String(val || '').replace(/[^0-9+]/g, '');
   },
 
   /** Clickable WhatsApp link */

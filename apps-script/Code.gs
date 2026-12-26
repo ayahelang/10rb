@@ -42,12 +42,18 @@ function setupSheets(ss) {
     ],
     PreOrders: [
       'id', 'product_id', 'buyer_name', 'buyer_phone', 'qty', 'payment_method',
-      'payment_status', 'status', 'created_at', 'updated_at'
+      'payment_status', 'status', 'created_at', 'updated_at',
+      'payment_amount', 'payment_proof_url', 'payment_proof_file_id', 'admin_note'
     ],
     Notifications: [
       'id', 'type', 'target_role', 'message', 'product_id', 'supplier_id', 'read', 'created_at'
     ],
-    Config: ['key', 'value']
+    Config: ['key', 'value'],
+    StoreProfile: [
+      'id', 'title', 'address', 'maps_url', 'maps_embed', 'area_desc',
+      'nearby', 'traffic_note', 'open_hours', 'photo_url', 'photo_file_id',
+      'active', 'updated_at'
+    ]
   };
 
   Object.keys(sheets).forEach(name => {
@@ -276,6 +282,14 @@ function handleRequest(e, method) {
         return handleDeleteProduct(body, user);
       case 'mysales':
         return handleMySales(body, user);
+      case 'storeprofile':
+        return handleStoreProfile(body, user);
+      case 'crudstoreprofile':
+        return handleCrudStoreProfile(body, user);
+      case 'preorders':
+        return handlePreOrders(body, user);
+      case 'approvepreorder':
+        return handleApprovePreOrder(body, user);
       case 'init':
         getSpreadsheet(); // ensure migration
         return jsonResponse({ ok: true, message: 'DB ready', spreadsheetId: PROPS.getProperty(SS_KEY) });
@@ -299,7 +313,7 @@ function handleLogin(body) {
   return jsonResponse({
     ok: true,
     token,
-    user: { id: u.id, username: u.username, name: u.name, role: u.role, phone: u.phone }
+    user: { id: u.id, username: u.username, name: u.name, role: u.role, phone: String(u.phone||'').replace(/^'/,'') }
   });
 }
 
@@ -330,7 +344,7 @@ function handleMe(user) {
   if (!u) return jsonResponse({ ok: false, error: 'User not found' });
   return jsonResponse({
     ok: true,
-    user: { id: u.id, username: u.username, name: u.name, role: u.role, phone: u.phone }
+    user: { id: u.id, username: u.username, name: u.name, role: u.role, phone: String(u.phone||'').replace(/^'/,'') }
   });
 }
 
@@ -379,14 +393,18 @@ function handleMyProducts(user) {
   products = products.map(p => {
     const sold = Number(p.qty_sold) || 0;
     const price = Number(p.price) || 10000;
-    const cost = Number(p.cost_price) || 0;
-    const gross = sold * (price - 1000); // setelah bagi hasil toko 1000
-    const net = cost > 0 ? sold * (price - 1000 - cost) : null;
+    // cost may be string from sheet
+    const rawCost = p.cost_price;
+    const hasCost = rawCost !== '' && rawCost !== null && rawCost !== undefined && !isNaN(Number(rawCost));
+    const cost = hasCost ? Number(rawCost) : 0;
+    const gross = sold * (price - 1000);
+    const net = hasCost ? sold * (price - 1000 - cost) : null;
     return Object.assign({}, p, {
       remaining: (Number(p.qty_approved) || 0) - sold,
       profit: gross,
       net_profit: net,
-      cost_price: cost || '' // only owner sees this
+      cost_price: hasCost ? cost : '',
+      has_cost: hasCost
     });
   });
   return jsonResponse({ ok: true, products });
@@ -400,17 +418,25 @@ function handleSubmitProduct(body, user) {
   const barcode = 'TM' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
   const price = Number(body.price) || 10000;
   const cost = body.cost_price !== undefined && body.cost_price !== '' ? Number(body.cost_price) : '';
-  // columns: id, supplier_id, name, description, qty_planned, qty_approved, qty_sold,
-  // price, original_price, photo_url, sale_date, status, barcode, created_at, updated_at, cost_price, photo_file_id
-  sh.appendRow([
-    id, user.id, body.name || '', body.description || '',
-    Number(body.qty_planned) || 0, 0, 0,
-    price, price, body.photo_url || '',
-    body.sale_date || new Date().toISOString().slice(0, 10),
-    'pending', barcode,
-    new Date().toISOString(), new Date().toISOString(),
-    cost, body.photo_file_id || ''
-  ]);
+  appendProductRow(sh, {
+    id: id,
+    supplier_id: user.id,
+    name: body.name || '',
+    description: body.description || '',
+    qty_planned: Number(body.qty_planned) || 0,
+    qty_approved: 0,
+    qty_sold: 0,
+    price: price,
+    original_price: price,
+    photo_url: body.photo_url || '',
+    sale_date: body.sale_date || new Date().toISOString().slice(0, 10),
+    status: 'pending',
+    barcode: barcode,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    cost_price: cost,
+    photo_file_id: body.photo_file_id || ''
+  });
   const nsh = ss.getSheetByName('Notifications');
   nsh.appendRow([
     Utilities.getUuid(), 'new_product', 'admin',
@@ -652,25 +678,7 @@ function handlePriceDrop(body, user) {
   return jsonResponse({ ok: true, message: 'Harga diturunkan. Admin akan memberi label di toko.' });
 }
 
-function handlePreOrder(body, user) {
-  // public can preorder
-  const ss = getSpreadsheet();
-  const sh = ss.getSheetByName('PreOrders');
-  const id = Utilities.getUuid();
-  sh.appendRow([
-    id, body.product_id, body.buyer_name || '', body.buyer_phone || '',
-    Number(body.qty) || 1, body.payment_method || 'QRIS',
-    'pending', 'pending', new Date().toISOString(), new Date().toISOString()
-  ]);
-  // notify admin
-  const nsh = ss.getSheetByName('Notifications');
-  nsh.appendRow([
-    Utilities.getUuid(), 'preorder', 'admin',
-    'Pre-order baru: ' + (body.buyer_name || '') + ' qty ' + body.qty,
-    body.product_id, '', 'false', new Date().toISOString()
-  ]);
-  return jsonResponse({ ok: true, id, message: 'Pre-order tercatat. Lakukan pembayaran sesuai instruksi.' });
-}
+
 
 function handleUsers(body, user) {
   if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
@@ -717,8 +725,9 @@ function handleCrudUser(body, user) {
       return jsonResponse({ ok: false, error: 'Role tidak valid' });
     }
     const id = Utilities.getUuid();
+    const phone = body.phone ? ("'" + String(body.phone).replace(/^'/, '')) : '';
     sh.appendRow([
-      id, body.username, body.name, body.phone || '', hashPassword(body.password),
+      id, body.username, body.name, phone, hashPassword(body.password),
       role, 'true', new Date().toISOString(), new Date().toISOString()
     ]);
     return jsonResponse({ ok: true, id, message: 'Akun dibuat' });
@@ -781,11 +790,13 @@ function handleStats(body, user) {
     mine.forEach(p => {
       const sold = Number(p.qty_sold) || 0;
       const price = Number(p.price) || 10000;
-      const cost = Number(p.cost_price) || 0;
+      const rawCost = p.cost_price;
+      const has = rawCost !== '' && rawCost !== null && rawCost !== undefined && !isNaN(Number(rawCost));
+      const cost = has ? Number(rawCost) : 0;
       totalSold += sold;
       totalProfit += sold * (price - 1000);
       totalApproved += Number(p.qty_approved) || 0;
-      if (cost > 0) {
+      if (has) {
         hasCost = true;
         totalNet += sold * (price - 1000 - cost);
       }
@@ -818,15 +829,17 @@ function handleUpload(body, user) {
   if (!matches) return jsonResponse({ ok: false, error: 'Invalid image' });
   // size guard ~2MB base64 decoded
   const rawLen = matches[2].length * 0.75;
-  if (rawLen > 2.2 * 1024 * 1024) {
-    return jsonResponse({ ok: false, error: 'Gambar terlalu besar (maks ~2MB setelah kompresi)' });
+  if (rawLen > 150 * 1024) {
+    return jsonResponse({ ok: false, error: 'Gambar masih terlalu besar setelah kompresi (target <100KB)' });
   }
   const contentType = 'image/' + matches[1];
   const blob = Utilities.newBlob(Utilities.base64Decode(matches[2]), contentType, 'photo_' + Date.now() + '.' + matches[1]);
   const file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  const url = 'https://drive.google.com/uc?export=view&id=' + file.getId();
-  return jsonResponse({ ok: true, url, fileId: file.getId(), size: blob.getBytes().length });
+  const fid = file.getId();
+  // thumbnail URL more reliable for <img> embedding
+  const url = 'https://drive.google.com/thumbnail?id=' + fid + '&sz=w800';
+  return jsonResponse({ ok: true, url, fileId: fid, size: blob.getBytes().length });
 }
 
 function handleListPhotos(user) {
@@ -921,4 +934,169 @@ function handleNotifications(user) {
   notes = notes.filter(n => n.target_role === roleFilter || n.target_role === 'all' || n.target_role === user.role);
   notes.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   return jsonResponse({ ok: true, notifications: notes.slice(0, 50) });
+}
+
+
+// ============== STORE PROFILE ==============
+function handleStoreProfile(body, user) {
+  const ss = getSpreadsheet();
+  let sh = ss.getSheetByName('StoreProfile');
+  if (!sh) { setupSheets(ss); sh = ss.getSheetByName('StoreProfile'); }
+  let rows = sheetToObjects(sh).filter(r => r.active !== 'false' && r.active !== false);
+  // public: only active profiles
+  return jsonResponse({ ok: true, profiles: rows });
+}
+
+function handleCrudStoreProfile(body, user) {
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  let sh = ss.getSheetByName('StoreProfile');
+  if (!sh) { setupSheets(ss); sh = ss.getSheetByName('StoreProfile'); }
+  const op = body.op || '';
+
+  if (op === 'create' || op === 'update') {
+    const fields = ['title','address','maps_url','maps_embed','area_desc','nearby','traffic_note','open_hours','photo_url','photo_file_id'];
+    if (op === 'create') {
+      const id = Utilities.getUuid();
+      sh.appendRow([
+        id, body.title || 'Toko Merona', body.address || '', body.maps_url || '', body.maps_embed || '',
+        body.area_desc || '', body.nearby || '', body.traffic_note || '',
+        body.open_hours || '06.00–12.00 WIB', body.photo_url || '', body.photo_file_id || '',
+        'true', new Date().toISOString()
+      ]);
+      return jsonResponse({ ok: true, id, message: 'Profil toko dibuat' });
+    }
+    const row = findRow(sh, 0, body.id);
+    if (row < 0) return jsonResponse({ ok: false, error: 'Not found' });
+    const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    fields.forEach(f => {
+      if (body[f] !== undefined) {
+        const i = headers.indexOf(f);
+        if (i >= 0) sh.getRange(row, i + 1).setValue(body[f]);
+      }
+    });
+    const ui = headers.indexOf('updated_at');
+    if (ui >= 0) sh.getRange(row, ui + 1).setValue(new Date().toISOString());
+    return jsonResponse({ ok: true, message: 'Profil toko diperbarui' });
+  }
+  if (op === 'delete') {
+    const row = findRow(sh, 0, body.id);
+    if (row < 0) return jsonResponse({ ok: false, error: 'Not found' });
+    const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    const ai = headers.indexOf('active');
+    if (ai >= 0) sh.getRange(row, ai + 1).setValue('false');
+    return jsonResponse({ ok: true, message: 'Profil dinonaktifkan' });
+  }
+  return jsonResponse({ ok: false, error: 'Unknown op' });
+}
+
+// ============== PREORDERS ADMIN ==============
+function handlePreOrder(body, user) {
+  const ss = getSpreadsheet();
+  const sh = ss.getSheetByName('PreOrders');
+  const id = Utilities.getUuid();
+  const qty = Number(body.qty) || 1;
+  // get product price
+  const psh = ss.getSheetByName('Products');
+  const prow = findRow(psh, 0, body.product_id);
+  let price = 10000;
+  if (prow > 0) {
+    const hi = colIndex(psh, 'price');
+    if (hi >= 0) price = Number(psh.getRange(prow, hi + 1).getValue()) || 10000;
+  }
+  const amount = qty * price;
+  // phone as text to preserve leading zero
+  const phone = "'" + String(body.buyer_phone || '').replace(/^'/, '');
+  sh.appendRow([
+    id, body.product_id, body.buyer_name || '', phone,
+    qty, body.payment_method || 'QRIS',
+    body.payment_proof_url ? 'paid_pending' : 'pending',
+    'pending', new Date().toISOString(), new Date().toISOString(),
+    amount, body.payment_proof_url || '', body.payment_proof_file_id || '', ''
+  ]);
+  const nsh = ss.getSheetByName('Notifications');
+  nsh.appendRow([
+    Utilities.getUuid(), 'preorder', 'admin',
+    'Pre-order: ' + (body.buyer_name || '') + ' qty ' + qty + ' · Rp' + amount + (body.payment_proof_url ? ' (ada bukti bayar)' : ''),
+    body.product_id, '', 'false', new Date().toISOString()
+  ]);
+  return jsonResponse({ ok: true, id, amount, message: 'Pre-order tercatat. Menunggu verifikasi admin.' });
+}
+
+function handlePreOrders(body, user) {
+  if (!canSell(user) && !isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  let list = sheetToObjects(ss.getSheetByName('PreOrders'));
+  const products = sheetToObjects(ss.getSheetByName('Products'));
+  list = list.map(o => {
+    const p = products.find(x => x.id === o.product_id) || {};
+    // strip leading quote from phone
+    const phone = String(o.buyer_phone || '').replace(/^'/, '');
+    return Object.assign({}, o, {
+      buyer_phone: phone,
+      product_name: p.name || '',
+      product_price: Number(p.price) || 10000
+    });
+  });
+  list.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return jsonResponse({ ok: true, orders: list.slice(0, 200) });
+}
+
+function handleApprovePreOrder(body, user) {
+  if (!isFullAdmin(user) && !canSell(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  const sh = ss.getSheetByName('PreOrders');
+  const row = findRow(sh, 0, body.id);
+  if (row < 0) return jsonResponse({ ok: false, error: 'Not found' });
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const data = sh.getRange(row, 1, 1, headers.length).getValues()[0];
+  const idx = (n) => headers.indexOf(n);
+  const set = (n, v) => { const i = idx(n); if (i >= 0) sh.getRange(row, i + 1).setValue(v); };
+
+  if (body.op === 'reject' || body.op === 'unpaid') {
+    set('payment_status', 'unpaid');
+    set('status', 'rejected');
+    set('admin_note', body.note || 'Dana belum masuk / tidak cocok');
+    set('updated_at', new Date().toISOString());
+    const phone = String(data[idx('buyer_phone')] || '').replace(/^'/, '');
+    return jsonResponse({
+      ok: true,
+      message: 'Ditandai belum bayar',
+      wa_url: phone ? ('https://wa.me/62' + phone.replace(/^0/, '').replace(/\D/g, '') + '?text=' + encodeURIComponent('Halo, pre-order Toko Merona 10rb Anda belum kami terima pembayarannya. Mohon konfirmasi. Terima kasih.')) : ''
+    });
+  }
+
+  // approve: mark paid, reduce stock
+  const productId = data[idx('product_id')];
+  const qty = Number(data[idx('qty')]) || 1;
+  const psh = ss.getSheetByName('Products');
+  const prow = findRow(psh, 0, productId);
+  if (prow < 0) return jsonResponse({ ok: false, error: 'Produk tidak ada' });
+  const ph = psh.getRange(1, 1, 1, psh.getLastColumn()).getValues()[0];
+  const pi = (n) => ph.indexOf(n);
+  const pdata = psh.getRange(prow, 1, 1, ph.length).getValues()[0];
+  const approved = Number(pdata[pi('qty_approved')]) || 0;
+  const sold = Number(pdata[pi('qty_sold')]) || 0;
+  if (sold + qty > approved) {
+    return jsonResponse({ ok: false, error: 'Stok tidak cukup untuk pre-order ini. Sisa: ' + (approved - sold) });
+  }
+  psh.getRange(prow, pi('qty_sold') + 1).setValue(sold + qty);
+  psh.getRange(prow, pi('updated_at') + 1).setValue(new Date().toISOString());
+  // log sale
+  const ssh = ss.getSheetByName('Sales');
+  ssh.appendRow([
+    Utilities.getUuid(), productId, qty, new Date().toISOString(),
+    user.id, 'Pre-order ' + body.id, new Date().toISOString()
+  ]);
+  set('payment_status', 'verified');
+  set('status', 'approved');
+  set('updated_at', new Date().toISOString());
+  return jsonResponse({ ok: true, message: 'Pre-order disetujui, stok dikurangi' });
+}
+
+/** Write product row using headers to avoid column shift */
+function appendProductRow(sh, valuesObj) {
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const row = headers.map(h => (valuesObj[h] !== undefined ? valuesObj[h] : ''));
+  sh.appendRow(row);
 }

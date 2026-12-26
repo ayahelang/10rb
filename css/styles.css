@@ -92,8 +92,14 @@ img { max-width: 100%; height: auto; display: block; }
 /* Cards & Grid */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 1rem;
+}
+@media (max-width: 900px) {
+  .grid { grid-template-columns: repeat(2, 1fr); gap: 0.65rem; }
+}
+@media (max-width: 380px) {
+  .grid { grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
 }
 .card {
   background: var(--card);
@@ -475,3 +481,100 @@ th[data-sort]:hover { background: #ffe4e6; }
 #catalog .card-body .price-row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .badge-soldout { background: #e5e7eb; color: #4b5563; }
 .badge-soon { background: #dbeafe; color: #1e40af; }
+
+
+/* Mobile header: max 2 rows */
+@media (max-width: 700px) {
+  .header { padding: 0.5rem 0.75rem; }
+  .header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+  .header .logo { grid-column: 1; grid-row: 1; font-size: 1.1rem; }
+  .header .nav {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+    width: auto;
+  }
+  .header .nav a, .header .nav button {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.8rem;
+  }
+  .header .user-line {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 0.8rem;
+    opacity: 0.9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Tabs single row scroll */
+.tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.25rem;
+  scrollbar-width: thin;
+}
+.tabs .tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* Tables always horizontal scroll */
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+}
+.table-wrap table {
+  min-width: 640px;
+}
+.table-wrap td, .table-wrap th {
+  white-space: nowrap;
+}
+
+/* Store profile card on home */
+.store-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+  margin: 1rem auto;
+  max-width: 640px;
+  box-shadow: var(--shadow);
+}
+.store-card h3 { color: var(--primary); margin-bottom: 0.35rem; }
+.store-card p { font-size: 0.9rem; color: var(--muted); margin: 0.25rem 0; }
+.store-card .maps-link { font-weight: 600; }
+
+/* Detail icon btn */
+.btn-icon {
+  width: 2rem; height: 2rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  cursor: pointer;
+  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.btn-icon:hover { border-color: var(--primary); color: var(--primary); }
+
+.qris-box { text-align: center; margin: 0.75rem 0; }
+.qris-box img { max-width: 220px; width: 100%; border-radius: 8px; border: 1px solid var(--border); }
+.pay-info { font-size: 0.9rem; background: #f0fdf4; border-radius: 8px; padding: 0.65rem 0.8rem; margin: 0.5rem 0; }

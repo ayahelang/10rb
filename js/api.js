@@ -103,6 +103,18 @@ const Api = {
   mySales(params = {}) {
     return this.call('mysales', params);
   },
+  storeProfile() {
+    return this.call('storeprofile');
+  },
+  crudStoreProfile(data) {
+    return this.call('crudstoreprofile', data);
+  },
+  preOrders() {
+    return this.call('preorders');
+  },
+  approvePreOrder(data) {
+    return this.call('approvepreorder', data);
+  },
   ping() {
     return this.call('ping');
   }

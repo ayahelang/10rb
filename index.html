@@ -54,7 +54,7 @@
         <a href="index.html">Katalog</a>
         <a href="login.html">Masuk</a>
         <a href="panduan.html">Panduan</a>
-        <a href="register.html">Daftar Penitip</a>
+        <a href="register.html">Jadi Penitip</a>
         <button type="button" id="btn-refresh" class="btn btn-sm" style="background:rgba(255,255,255,0.2);border:none;color:#fff;">↻ Refresh</button>
       </nav>
     </div>
@@ -62,7 +62,11 @@
 
   <section class="hero no-print">
     <h1>Jajanan Serba Rp10.000</h1>
-    <p>Pilih jajanan favorit, pre-order biar tidak kehabisan, atau datang langsung ke toko. Stok diperbarui setiap refresh.</p>
+    <p>Pilih jajanan favorit, pre-order biar tidak kehabisan, atau datang langsung ke toko (buka <strong>06.00–12.00</strong>). Stok diperbarui setiap refresh.</p>
+    <p style="margin-bottom:1rem;">
+      <button type="button" id="btn-store-profile" class="btn btn-outline btn-sm">📍 Profil &amp; Lokasi Toko</button>
+    </p>
+    <div id="store-profile-box" style="display:none;margin-bottom:1rem;"></div>
     <div class="filter-bar" style="justify-content:center;max-width:480px;margin:0 auto;">
       <input type="date" id="filter-date" class="form-control" />
       <input type="search" id="filter-q" class="form-control" placeholder="Cari produk / nama..." />
@@ -81,22 +85,34 @@
   </footer>
 
   <!-- Pre-order modal -->
+  <!-- Info detail modal -->
+  <div id="modal-info" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="info-title">Detail Produk</h3>
+      <div id="info-body"></div>
+      <button type="button" class="btn btn-outline btn-block" style="margin-top:1rem;" onclick="closeInfo()">Tutup</button>
+    </div>
+  </div>
+
+  <!-- Pre-order modal -->
   <div id="modal-preorder" class="modal-backdrop">
     <div class="modal">
       <h3>Pre-Order</h3>
-      <p id="po-product-name" style="margin-bottom:1rem;font-weight:600;"></p>
+      <p id="po-product-name" style="font-weight:700;margin-bottom:0.25rem;"></p>
+      <p style="font-size:0.9rem;color:var(--muted);margin-bottom:0.75rem;">Harga satuan: <span id="po-unit-price">-</span></p>
       <div class="form-group">
         <label>Nama Anda</label>
         <input type="text" id="po-name" class="form-control" required />
       </div>
       <div class="form-group">
         <label>No. WhatsApp / HP</label>
-        <input type="tel" id="po-phone" class="form-control" required />
+        <input type="tel" id="po-phone" class="form-control" required placeholder="08xxxxxxxxxx" />
       </div>
       <div class="form-group">
         <label>Jumlah</label>
         <input type="number" id="po-qty" class="form-control" min="1" value="1" />
       </div>
+      <p style="font-weight:700;margin:0.5rem 0;">Total bayar: <span id="po-total" style="color:var(--primary);">-</span></p>
       <div class="form-group">
         <label>Metode Pembayaran</label>
         <select id="po-pay" class="form-control">
@@ -105,7 +121,21 @@
           <option value="GoPay">GoPay</option>
         </select>
       </div>
-      <p style="font-size:0.85rem;color:var(--muted);margin-bottom:1rem;">Setelah submit, admin akan menghubungi untuk konfirmasi pembayaran. Barang dijamin tersedia besok pagi.</p>
+      <div class="pay-info">
+        <div><strong>DANA:</strong> <span id="po-dana">085156481013</span></div>
+        <div><strong>GoPay:</strong> <span id="po-gopay">085158822803</span></div>
+      </div>
+      <div class="qris-box">
+        <p style="font-size:0.85rem;margin-bottom:0.35rem;">Scan QRIS toko:</p>
+        <img id="po-qris" alt="QRIS" style="display:none;" />
+        <p style="margin-top:0.35rem;"><a id="po-qris-dl" href="https://raw.githubusercontent.com/ayahelang/tes/main/qris.png" download target="_blank" rel="noopener">Download QRIS</a></p>
+      </div>
+      <div class="form-group">
+        <label>Upload bukti transfer (wajib, auto-kompres &lt;100KB)</label>
+        <input type="file" id="po-proof" accept="image/*" class="form-control" />
+        <img id="po-proof-preview" style="margin-top:0.5rem;max-height:100px;border-radius:8px;display:none;" />
+      </div>
+      <p class="hint">Setelah bayar &amp; upload bukti, admin memverifikasi. Jika cocok, stok disiapkan khusus untuk Anda.</p>
       <div style="display:flex;gap:0.5rem;">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>
         <button type="button" class="btn btn-primary" id="btn-po-submit" style="flex:1;">Kirim Pre-Order</button>

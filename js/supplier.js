@@ -31,7 +31,10 @@
       Utils.qs('#st-sold').textContent = res.stats.totalSold || 0;
       Utils.qs('#st-profit').textContent = Utils.formatRp(res.stats.totalProfit || 0);
       const netEl = Utils.qs('#st-net');
-      if (netEl) netEl.textContent = res.stats.totalNet != null ? Utils.formatRp(res.stats.totalNet) : '—';
+      if (netEl) {
+        if (res.stats.totalNet != null) netEl.textContent = Utils.formatRp(res.stats.totalNet);
+        else netEl.textContent = 'Isi modal';
+      }
       Utils.qs('#st-remain').textContent = res.stats.remaining || 0;
     }
   }
@@ -87,8 +90,8 @@
       const canDrop = (p.status === 'approved' || p.status === 'partial') && remain > 0;
       const canPrint = p.status === 'approved' || p.status === 'partial';
       const youGet = p.price - 1000;
-      const cost = p.cost_price !== undefined && p.cost_price !== '' ? Number(p.cost_price) : null;
-      const img = p.photo_url || 'assets/placeholder.svg';
+      const cost = (p.has_cost || (p.cost_price !== undefined && p.cost_price !== '')) ? Number(p.cost_price) : null;
+      const img = Utils.driveImgUrl(p.photo_url || p.photo_file_id);
       return `<tr>
         <td>
           <div class="product-cell">
@@ -96,7 +99,7 @@
             <div>
               <strong>${Utils.escapeHtml(p.name)}</strong>
               <br><small style="color:var(--muted)">${Utils.escapeHtml(p.barcode || '')}</small>
-              ${cost != null ? `<br><small style="color:#065f46;">Modal ${Utils.formatRp(cost)}</small>` : ''}
+              ${cost != null ? `<br><small style="color:#065f46;">Modal ${Utils.formatRp(cost)}${p.net_profit != null ? ' · Bersih ' + Utils.formatRp(p.net_profit) : ''}</small>` : ''}
             </div>
           </div>
         </td>

@@ -125,16 +125,8 @@
     Utils.qs('#po-proof').value = '';
     const prev = Utils.qs('#po-proof-preview');
     if (prev) { prev.style.display = 'none'; prev.removeAttribute('src'); }
-    // QRIS
-    const qris = Utils.qs('#po-qris');
-    if (qris && CONFIG.PAYMENT && CONFIG.PAYMENT.qris_image) {
-      qris.src = CONFIG.PAYMENT.qris_image;
-      qris.style.display = 'block';
-    }
-    if (CONFIG.PAYMENT) {
-      Utils.qs('#po-dana').textContent = CONFIG.PAYMENT.dana || '-';
-      Utils.qs('#po-gopay').textContent = CONFIG.PAYMENT.gopay || '-';
-    }
+    // payment from server (fallback CONFIG)
+    fillPaymentUI();
     Utils.qs('#modal-preorder').classList.add('show');
   }
 
@@ -210,32 +202,6 @@
   elDate?.addEventListener('change', load);
   elQ?.addEventListener('input', Utils.debounce(render, 250));
 
-  // Store profile on home
-  async function loadStoreProfile() {
-    const box = Utils.qs('#store-profile-box');
-    if (!box) return;
-    try {
-      const res = await Api.storeProfile();
-      if (!res.ok || !res.profiles || !res.profiles.length) {
-        box.innerHTML = '<p class="hint" style="text-align:center;">Profil toko belum diisi admin.</p>';
-        return;
-      }
-      const p = res.profiles[0];
-      box.innerHTML = `
-        <div class="store-card">
-          <h3>${Utils.escapeHtml(p.title || 'Toko Merona 10rb')}</h3>
-          <p><strong>Jam buka:</strong> ${Utils.escapeHtml(p.open_hours || '06.00–12.00 WIB')}</p>
-          <p><strong>Alamat:</strong> ${Utils.escapeHtml(p.address || '-')}</p>
-          <p>${Utils.escapeHtml(p.area_desc || '')}</p>
-          <p><strong>Sekitar:</strong> ${Utils.escapeHtml(p.nearby || '-')}</p>
-          <p><strong>Lalu lintas:</strong> ${Utils.escapeHtml(p.traffic_note || '-')}</p>
-          ${p.maps_url ? `<p><a class="maps-link" href="${Utils.escapeHtml(p.maps_url)}" target="_blank" rel="noopener">Buka Google Maps</a></p>` : ''}
-        </div>`;
-    } catch (_) {
-      box.innerHTML = '';
-    }
-  }
-
   Utils.qs('#btn-store-profile')?.addEventListener('click', () => {
     const box = Utils.qs('#store-profile-box');
     if (!box) return;
@@ -246,5 +212,70 @@
     }
   });
 
+  let paymentCache = null;
+  async function fillPaymentUI() {
+    if (!paymentCache) {
+      try {
+        const res = await Api.paymentSettings();
+        if (res.ok && res.payment) paymentCache = res.payment;
+      } catch (_) {}
+      if (!paymentCache && CONFIG.PAYMENT) {
+        paymentCache = {
+          qris_url: CONFIG.PAYMENT.qris_image,
+          dana: CONFIG.PAYMENT.dana,
+          gopay: CONFIG.PAYMENT.gopay
+        };
+      }
+    }
+    const pay = paymentCache || {};
+    const qris = Utils.qs('#po-qris');
+    if (qris && pay.qris_url) {
+      qris.src = Utils.driveImgUrl(pay.qris_url);
+      qris.style.display = 'block';
+    }
+    const dl = Utils.qs('#po-qris-dl');
+    if (dl && pay.qris_url) { dl.href = pay.qris_url; }
+    if (Utils.qs('#po-dana')) Utils.qs('#po-dana').textContent = pay.dana || '-';
+    if (Utils.qs('#po-gopay')) Utils.qs('#po-gopay').textContent = pay.gopay || '-';
+  }
+
+  // store profile photos gallery
+  async function loadStoreProfile() {
+    const box = Utils.qs('#store-profile-box');
+    if (!box) return;
+    try {
+      const res = await Api.storeProfile();
+      if (!res.ok || !res.profiles || !res.profiles.length) {
+        box.innerHTML = '<p class="hint" style="text-align:center;">Profil toko belum diisi admin.</p>';
+        return;
+      }
+      const p = res.profiles[0];
+      let photos = [];
+      try {
+        if (p.photos_json) photos = JSON.parse(p.photos_json) || [];
+        else if (p.photo_url) photos = [{ url: p.photo_url }];
+      } catch (_) {}
+      const gallery = photos.length
+        ? '<div class="photo-grid" style="margin:0.75rem 0;">' + photos.map(ph =>
+            `<div class="photo-item"><img src="${Utils.driveImgUrl(ph.url || ph.fileId)}" alt="Lokasi toko" loading="lazy" /></div>`
+          ).join('') + '</div>'
+        : '';
+      box.innerHTML = `
+        <div class="store-card">
+          <h3>${Utils.escapeHtml(p.title || 'Toko Merona 10rb')}</h3>
+          <p><strong>Jam buka:</strong> ${Utils.escapeHtml(p.open_hours || '06.00–12.00 WIB')}</p>
+          <p><strong>Alamat:</strong> ${Utils.escapeHtml(p.address || '-')}</p>
+          <p>${Utils.escapeHtml(p.area_desc || '')}</p>
+          <p><strong>Sekitar:</strong> ${Utils.escapeHtml(p.nearby || '-')}</p>
+          <p><strong>Lalu lintas:</strong> ${Utils.escapeHtml(p.traffic_note || '-')}</p>
+          ${gallery}
+          ${p.maps_url ? `<p><a class="maps-link" href="${Utils.escapeHtml(p.maps_url)}" target="_blank" rel="noopener">Buka Google Maps</a></p>` : ''}
+        </div>`;
+    } catch (_) {
+      box.innerHTML = '';
+    }
+  }
+
   load();
+  fillPaymentUI();
 })();

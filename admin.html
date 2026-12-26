@@ -14,6 +14,7 @@
       <div class="logo">Merona <span>10rb</span> Admin</div>
       <span id="user-name" class="user-line"></span>
       <nav class="nav">
+        <span id="autorefresh-slot" style="min-width:7.5rem;"></span>
         <button type="button" id="btn-refresh" class="btn btn-sm" style="background:rgba(255,255,255,0.2);border:none;color:#fff;">↻ Refresh</button>
         <button type="button" id="btn-logout" class="btn btn-sm" style="background:transparent;border:1px solid rgba(255,255,255,0.4);color:#fff;">Keluar</button>
       </nav>
@@ -38,6 +39,7 @@
       <button type="button" class="tab tab-fulladmin" data-tab="users">Kelola Akun</button>
       <button type="button" class="tab tab-fulladmin" data-tab="preorders">Pre-Order</button>
       <button type="button" class="tab tab-fulladmin" data-tab="store">Profil Toko</button>
+      <button type="button" class="tab tab-fulladmin" data-tab="payment">Pembayaran</button>
       <button type="button" class="tab tab-fulladmin" data-tab="photos">Kelola Foto</button>
       <button type="button" class="tab" data-tab="profile">Profil Saya</button>
       <button type="button" class="tab" data-tab="notif">Notifikasi</button>
@@ -188,16 +190,54 @@
     <div id="tab-store" style="display:none;">
       <div class="form-card" style="max-width:560px;margin:0 auto;">
         <h2>Profil / Lokasi Toko</h2>
+        <p class="hint">Lokasi bisa berubah. Isi info lokasi aktif + foto tempat berjualan saat ini.</p>
         <form id="form-store">
           <input type="hidden" id="st-id" />
           <div class="form-group"><label>Judul</label><input id="st-title" class="form-control" placeholder="Toko Merona 10rb" /></div>
-          <div class="form-group"><label>Jam buka</label><input id="st-hours" class="form-control" value="06.00–12.00 WIB (setor/hitung setelah 12.00; cek stok 05.00–06.30)" /></div>
-          <div class="form-group"><label>Alamat</label><textarea id="st-address" class="form-control"></textarea></div>
+          <div class="form-group"><label>Jam buka</label><input id="st-hours" class="form-control" value="06.00–12.00 WIB" /></div>
+          <div class="form-group"><label>Alamat / titik lokasi saat ini</label><textarea id="st-address" class="form-control"></textarea></div>
           <div class="form-group"><label>Link Google Maps</label><input id="st-maps" class="form-control" placeholder="https://maps.google.com/..." /></div>
           <div class="form-group"><label>Deskripsi wilayah / prospek</label><textarea id="st-area" class="form-control" placeholder="Pinggir jalan raya, dekat perumahan..."></textarea></div>
           <div class="form-group"><label>Dekat dengan (kantor, pemukiman, dll)</label><textarea id="st-nearby" class="form-control"></textarea></div>
           <div class="form-group"><label>Lalu lintas (perkiraan orang/kendaraan)</label><textarea id="st-traffic" class="form-control" placeholder="Mis. ~20 kendaraan/menit di jam sibuk"></textarea></div>
+          <div class="form-group">
+            <label>Foto lokasi / toko (bisa lebih dari satu, tiap file &lt;500KB → kompres &lt;100KB)</label>
+            <input type="file" id="st-photos" accept="image/*" multiple class="form-control" />
+            <div id="st-photos-preview" class="photo-grid" style="margin-top:0.75rem;"></div>
+          </div>
           <button type="submit" class="btn btn-primary btn-block">Simpan Profil Toko</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="tab-payment" style="display:none;">
+      <div class="form-card" style="max-width:480px;margin:0 auto;">
+        <h2>QRIS / DANA / GoPay</h2>
+        <p class="hint">Data ini tampil di form pre-order pembeli. Bisa diubah kapan saja.</p>
+        <form id="form-payment">
+          <div class="form-group">
+            <label>URL gambar QRIS</label>
+            <input type="url" id="pay-qris-url" class="form-control" placeholder="https://..." />
+            <p class="hint">Bisa link dari GitHub raw, Drive, dll.</p>
+          </div>
+          <div class="form-group">
+            <label>Upload gambar QRIS baru (opsional)</label>
+            <input type="file" id="pay-qris-file" accept="image/*" class="form-control" />
+            <img id="pay-qris-preview" style="margin-top:0.5rem;max-width:180px;display:none;border-radius:8px;" />
+          </div>
+          <div class="form-group">
+            <label>Nomor DANA</label>
+            <input type="tel" id="pay-dana" class="form-control" placeholder="08..." />
+          </div>
+          <div class="form-group">
+            <label>Nomor GoPay</label>
+            <input type="tel" id="pay-gopay" class="form-control" placeholder="08..." />
+          </div>
+          <div class="form-group">
+            <label>WA Admin toko</label>
+            <input type="tel" id="pay-admin-wa" class="form-control" placeholder="08..." />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Simpan Pengaturan Bayar</button>
         </form>
       </div>
     </div>

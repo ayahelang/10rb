@@ -52,7 +52,7 @@ function setupSheets(ss) {
     StoreProfile: [
       'id', 'title', 'address', 'maps_url', 'maps_embed', 'area_desc',
       'nearby', 'traffic_note', 'open_hours', 'photo_url', 'photo_file_id',
-      'active', 'updated_at'
+      'photos_json', 'active', 'updated_at'
     ]
   };
 
@@ -81,6 +81,10 @@ function setupSheets(ss) {
     conf.appendRow(['supplier_share', '9000']);
     conf.appendRow(['toko_share', '1000']);
     conf.appendRow(['app_name', 'Toko Merona 10rb']);
+    conf.appendRow(['qris_url', 'https://raw.githubusercontent.com/ayahelang/tes/main/qris.png']);
+    conf.appendRow(['dana', '085156481013']);
+    conf.appendRow(['gopay', '085158822803']);
+    conf.appendRow(['admin_wa', '085159922358']);
   }
 }
 
@@ -286,6 +290,10 @@ function handleRequest(e, method) {
         return handleStoreProfile(body, user);
       case 'crudstoreprofile':
         return handleCrudStoreProfile(body, user);
+      case 'paymentsettings':
+        return handlePaymentSettings(body, user);
+      case 'setpaymentsettings':
+        return handleSetPaymentSettings(body, user);
       case 'preorders':
         return handlePreOrders(body, user);
       case 'approvepreorder':
@@ -955,7 +963,7 @@ function handleCrudStoreProfile(body, user) {
   const op = body.op || '';
 
   if (op === 'create' || op === 'update') {
-    const fields = ['title','address','maps_url','maps_embed','area_desc','nearby','traffic_note','open_hours','photo_url','photo_file_id'];
+    const fields = ['title','address','maps_url','maps_embed','area_desc','nearby','traffic_note','open_hours','photo_url','photo_file_id','photos_json'];
     if (op === 'create') {
       const id = Utilities.getUuid();
       sh.appendRow([
@@ -1099,4 +1107,50 @@ function appendProductRow(sh, valuesObj) {
   const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   const row = headers.map(h => (valuesObj[h] !== undefined ? valuesObj[h] : ''));
   sh.appendRow(row);
+}
+
+
+function getConfigMap() {
+  const ss = getSpreadsheet();
+  const conf = ss.getSheetByName('Config');
+  const rows = sheetToObjects(conf);
+  const map = {};
+  rows.forEach(r => { if (r.key) map[String(r.key)] = r.value; });
+  return map;
+}
+
+function setConfigValue(key, value) {
+  const ss = getSpreadsheet();
+  const conf = ss.getSheetByName('Config');
+  const data = conf.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0]) === key) {
+      conf.getRange(i + 1, 2).setValue(value);
+      return;
+    }
+  }
+  conf.appendRow([key, value]);
+}
+
+function handlePaymentSettings(body, user) {
+  // public read for catalog pre-order
+  const map = getConfigMap();
+  return jsonResponse({
+    ok: true,
+    payment: {
+      qris_url: map.qris_url || '',
+      dana: map.dana || '',
+      gopay: map.gopay || '',
+      admin_wa: map.admin_wa || ''
+    }
+  });
+}
+
+function handleSetPaymentSettings(body, user) {
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  if (body.qris_url !== undefined) setConfigValue('qris_url', body.qris_url);
+  if (body.dana !== undefined) setConfigValue('dana', String(body.dana));
+  if (body.gopay !== undefined) setConfigValue('gopay', String(body.gopay));
+  if (body.admin_wa !== undefined) setConfigValue('admin_wa', String(body.admin_wa));
+  return jsonResponse({ ok: true, message: 'Pengaturan pembayaran disimpan' });
 }

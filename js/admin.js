@@ -12,6 +12,8 @@
   let filteredAProducts = [];
   let aSortKey = 'sale_date', aSortDir = 'desc';
   let aPhotoData = null;
+  let storePhotos = []; // {url, fileId}
+  let payQrisData = null;
 
   function isFullAdmin() { return user && user.role === 'admin'; }
 
@@ -520,39 +522,149 @@
     }));
   }
 
+  /* loadStoreForm replaced below */
+
+
   async function loadStoreForm() {
     const res = await Api.storeProfile();
     if (!res.ok) return;
-    const p = (res.profiles || [])[0];
-    if (!p) return;
+    const p = (res.profiles || [])[0] || {};
     const set = (id, v) => { const el = Utils.qs(id); if (el) el.value = v || ''; };
-    set('#st-id', p.id);
-    set('#st-title', p.title);
+    set('#st-id', p.id || '');
+    set('#st-title', p.title || '');
     set('#st-hours', p.open_hours || '06.00–12.00 WIB');
-    set('#st-address', p.address);
-    set('#st-maps', p.maps_url);
-    set('#st-area', p.area_desc);
-    set('#st-nearby', p.nearby);
-    set('#st-traffic', p.traffic_note);
+    set('#st-address', p.address || '');
+    set('#st-maps', p.maps_url || '');
+    set('#st-area', p.area_desc || '');
+    set('#st-nearby', p.nearby || '');
+    set('#st-traffic', p.traffic_note || '');
+    storePhotos = [];
+    try {
+      if (p.photos_json) storePhotos = JSON.parse(p.photos_json) || [];
+      else if (p.photo_url) storePhotos = [{ url: p.photo_url, fileId: p.photo_file_id || '' }];
+    } catch (_) {}
+    renderStorePhotos();
   }
 
-  Utils.qs('#form-store')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const id = Utils.qs('#st-id')?.value || '';
-    const data = {
-      op: id ? 'update' : 'create',
-      id,
-      title: Utils.qs('#st-title')?.value.trim() || '',
-      open_hours: Utils.qs('#st-hours')?.value.trim() || '',
-      address: Utils.qs('#st-address')?.value.trim() || '',
-      maps_url: Utils.qs('#st-maps')?.value.trim() || '',
-      area_desc: Utils.qs('#st-area')?.value.trim() || '',
-      nearby: Utils.qs('#st-nearby')?.value.trim() || '',
-      traffic_note: Utils.qs('#st-traffic')?.value.trim() || ''
-    };
-    const res = await Utils.backgroundSave(() => Api.crudStoreProfile(data), 'Profil toko disimpan');
-    if (res && res.ok && res.id && Utils.qs('#st-id')) Utils.qs('#st-id').value = res.id;
+  function renderStorePhotos() {
+    const box = Utils.qs('#st-photos-preview');
+    if (!box) return;
+    if (!storePhotos.length) { box.innerHTML = '<span class="hint">Belum ada foto</span>'; return; }
+    box.innerHTML = storePhotos.map((ph, i) => `
+      <div class="photo-item">
+        <img src="${Utils.driveImgUrl(ph.url || ph.fileId)}" alt="" />
+        <div class="meta">
+          <button type="button" class="btn btn-sm btn-outline" data-rm-photo="${i}">Hapus</button>
+        </div>
+      </div>`).join('');
+    Utils.qsa('[data-rm-photo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        storePhotos.splice(Number(btn.dataset.rmPhoto), 1);
+        renderStorePhotos();
+      });
+    });
+  }
+
+  Utils.qs('#st-photos')?.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    for (const file of files) {
+      try {
+        const dataUrl = await Utils.resizeImage(file);
+        Utils.showSaving(0, 'Mengunggah foto...');
+        const up = await Api.upload(dataUrl);
+        Utils.hideSaving();
+        if (up.ok) {
+          storePhotos.push({ url: up.url, fileId: up.fileId || '' });
+          renderStorePhotos();
+        } else Utils.toast(up.error || 'Upload gagal', 'error');
+      } catch (err) {
+        Utils.hideSaving();
+        Utils.toast(err.message || 'Gagal', 'error');
+      }
+    }
+    e.target.value = '';
   });
+
+  // re-bind form-store (clone to drop old listeners if any)
+  (function bindStoreForm() {
+    const form = Utils.qs('#form-store');
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = '1';
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = Utils.qs('#st-id')?.value || '';
+      const data = {
+        op: id ? 'update' : 'create',
+        id,
+        title: Utils.qs('#st-title')?.value.trim() || '',
+        open_hours: Utils.qs('#st-hours')?.value.trim() || '',
+        address: Utils.qs('#st-address')?.value.trim() || '',
+        maps_url: Utils.qs('#st-maps')?.value.trim() || '',
+        area_desc: Utils.qs('#st-area')?.value.trim() || '',
+        nearby: Utils.qs('#st-nearby')?.value.trim() || '',
+        traffic_note: Utils.qs('#st-traffic')?.value.trim() || '',
+        photos_json: JSON.stringify(storePhotos),
+        photo_url: storePhotos[0] ? storePhotos[0].url : '',
+        photo_file_id: storePhotos[0] ? storePhotos[0].fileId : ''
+      };
+      const res = await Utils.backgroundSave(() => Api.crudStoreProfile(data), 'Profil toko disimpan');
+      if (res && res.ok && res.id && Utils.qs('#st-id')) Utils.qs('#st-id').value = res.id;
+    });
+  })();
+
+  async function loadPaymentForm() {
+    const res = await Api.paymentSettings();
+    if (!res.ok || !res.payment) return;
+    const pay = res.payment;
+    const set = (id, v) => { const el = Utils.qs(id); if (el) el.value = v || ''; };
+    set('#pay-qris-url', pay.qris_url);
+    set('#pay-dana', pay.dana);
+    set('#pay-gopay', pay.gopay);
+    set('#pay-admin-wa', pay.admin_wa);
+    const prev = Utils.qs('#pay-qris-preview');
+    if (prev && pay.qris_url) {
+      prev.src = Utils.driveImgUrl(pay.qris_url);
+      prev.style.display = 'block';
+    }
+  }
+
+  Utils.qs('#pay-qris-file')?.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      payQrisData = await Utils.resizeImage(file);
+      const prev = Utils.qs('#pay-qris-preview');
+      if (prev) { prev.src = payQrisData; prev.style.display = 'block'; }
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  });
+
+  (function bindPayForm() {
+    const form = Utils.qs('#form-payment');
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = '1';
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      let qris_url = Utils.qs('#pay-qris-url')?.value.trim() || '';
+      if (payQrisData) {
+        Utils.showSaving(0, 'Upload QRIS...');
+        const up = await Api.upload(payQrisData);
+        Utils.hideSaving();
+        if (up.ok) qris_url = up.url;
+        else { Utils.toast('Upload QRIS gagal', 'error'); return; }
+      }
+      const data = {
+        qris_url,
+        dana: Utils.normalizePhoneInput(Utils.qs('#pay-dana')?.value || ''),
+        gopay: Utils.normalizePhoneInput(Utils.qs('#pay-gopay')?.value || ''),
+        admin_wa: Utils.normalizePhoneInput(Utils.qs('#pay-admin-wa')?.value || '')
+      };
+      const res = await Utils.backgroundSave(() => Api.setPaymentSettings(data), 'Pengaturan pembayaran disimpan');
+      if (res && res.ok) {
+        payQrisData = null;
+        if (Utils.qs('#pay-qris-url')) Utils.qs('#pay-qris-url').value = qris_url;
+      }
+    });
+  })();
 
   // Tabs
   Utils.qsa('.tab').forEach(tab => {
@@ -560,7 +672,7 @@
       Utils.qsa('.tab').forEach(t => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.dataset.tab;
-      ['sales', 'approve', 'products', 'preorders', 'store', 'users', 'photos', 'profile', 'notif'].forEach(t => {
+      ['sales', 'approve', 'products', 'preorders', 'store', 'payment', 'users', 'photos', 'profile', 'notif'].forEach(t => {
         const el = Utils.qs('#tab-' + t);
         if (el) el.style.display = t === name ? 'block' : 'none';
       });
@@ -568,6 +680,7 @@
       if (name === 'products') loadAdminProducts();
       if (name === 'preorders') loadPreOrders();
       if (name === 'store') loadStoreForm();
+      if (name === 'payment') loadPaymentForm();
       if (name === 'users') loadUsers();
       if (name === 'photos') loadPhotos();
       if (name === 'profile') fillProfile();
@@ -597,6 +710,17 @@
     if (await ensureAuth()) {
       loadStats();
       loadProductsForSale();
+      const slot = Utils.qs('#autorefresh-slot');
+      if (slot) AutoRefresh.mountSelect(slot);
+      AutoRefresh.start(() => {
+        loadStats();
+        loadProductsForSale();
+        const active = Utils.qs('.tab.active')?.dataset.tab;
+        if (active === 'approve') loadPending();
+        if (active === 'products') loadAdminProducts();
+        if (active === 'preorders') loadPreOrders();
+        if (active === 'notif') loadNotif();
+      });
     }
   })();
 })();

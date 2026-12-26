@@ -280,3 +280,64 @@ const Utils = {
     });
   }
 };
+
+/** Device-local auto refresh (session preference only on this device) */
+const AutoRefresh = {
+  KEY: 'tm_autorefresh_sec',
+  _timer: null,
+  _fn: null,
+
+  getSeconds() {
+    try {
+      const v = localStorage.getItem(this.KEY);
+      if (v === null || v === '') return 0;
+      return Number(v) || 0;
+    } catch (_) { return 0; }
+  },
+
+  setSeconds(sec) {
+    try {
+      localStorage.setItem(this.KEY, String(sec || 0));
+    } catch (_) {}
+    this.restart();
+  },
+
+  start(fn) {
+    this._fn = fn;
+    this.restart();
+  },
+
+  restart() {
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+    const sec = this.getSeconds();
+    if (sec > 0 && this._fn) {
+      this._timer = setInterval(() => {
+        try { this._fn(); } catch (e) { console.warn(e); }
+      }, sec * 1000);
+    }
+  },
+
+  stop() {
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+  },
+
+  /** Build a select control; mount into containerEl */
+  mountSelect(containerEl) {
+    if (!containerEl) return;
+    const sel = document.createElement('select');
+    sel.className = 'form-control autorefresh-select';
+    sel.title = 'Auto refresh (hanya di perangkat ini)';
+    sel.innerHTML = `
+      <option value="0">Auto-refresh: Mati</option>
+      <option value="30">Tiap 30 detik</option>
+      <option value="60">Tiap 1 menit</option>
+      <option value="300">Tiap 5 menit</option>
+      <option value="1800">Tiap 30 menit</option>`;
+    sel.value = String(this.getSeconds() || 0);
+    sel.addEventListener('change', () => {
+      this.setSeconds(Number(sel.value) || 0);
+      Utils.toast(sel.value === '0' ? 'Auto-refresh dimatikan' : 'Auto-refresh: ' + sel.options[sel.selectedIndex].text, 'info', 2000);
+    });
+    containerEl.appendChild(sel);
+  }
+};

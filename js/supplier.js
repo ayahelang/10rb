@@ -410,6 +410,21 @@
   Utils.qs('#btn-logout')?.addEventListener('click', () => { Api.setToken(null); location.href = 'login.html'; });
 
   (async () => {
-    if (await ensureAuth()) { loadStats(); loadProducts(); }
+    if (await ensureAuth()) {
+      loadStats();
+      loadProducts();
+      const slot = Utils.qs('#autorefresh-slot');
+      if (slot) AutoRefresh.mountSelect(slot);
+      AutoRefresh.start(() => {
+        loadProducts();
+        loadStats();
+        const active = Utils.qs('.tab.active')?.dataset.tab;
+        if (active === 'report') {
+          const d = Utils.qs('#sales-date')?.value;
+          loadSales(d ? { date: d } : { all: true });
+        }
+        if (active === 'notif') loadNotif();
+      });
+    }
   })();
 })();

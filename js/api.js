@@ -115,6 +115,12 @@ const Api = {
   approvePreOrder(data) {
     return this.call('approvepreorder', data);
   },
+  paymentSettings() {
+    return this.call('paymentsettings');
+  },
+  setPaymentSettings(data) {
+    return this.call('setpaymentsettings', data);
+  },
   ping() {
     return this.call('ping');
   }

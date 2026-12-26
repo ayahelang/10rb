@@ -578,3 +578,13 @@ th[data-sort]:hover { background: #ffe4e6; }
 .qris-box { text-align: center; margin: 0.75rem 0; }
 .qris-box img { max-width: 220px; width: 100%; border-radius: 8px; border: 1px solid var(--border); }
 .pay-info { font-size: 0.9rem; background: #f0fdf4; border-radius: 8px; padding: 0.65rem 0.8rem; margin: 0.5rem 0; }
+
+.autorefresh-select {
+  font-size: 0.75rem !important;
+  padding: 0.25rem 0.4rem !important;
+  max-width: 9rem;
+  background: rgba(255,255,255,0.15) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255,255,255,0.35) !important;
+}
+.autorefresh-select option { color: #1f2937; }

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reset Password Admin — Toko Merona 10rb</title>
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="https://silverhawk.web.id/lock/lock.css" />
+</head>
+<body data-shlock-mode="normal" data-shlock-domain="10rb.silverhawk.web.id,localhost,127.0.0.1" data-shlock-brand="Toko Merona 10rb" data-shlock-social="https://silverhawk.web.id">
+  <header class="header">
+    <div class="header-inner">
+      <a href="index.html" class="logo" style="color:#fff;text-decoration:none;">Merona <span>10rb</span></a>
+      <nav class="nav nav-right">
+        <a href="login.html">Masuk</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <div class="form-card">
+      <h2>Reset Password Admin</h2>
+      <p class="hint" id="token-hint">Masukkan password baru untuk akun admin.</p>
+      <form id="form-reset">
+        <input type="hidden" id="token" />
+        <div class="form-group">
+          <label>Password baru</label>
+          <input type="password" id="password" class="form-control" required minlength="6" autocomplete="new-password" />
+        </div>
+        <div class="form-group">
+          <label>Ulangi password</label>
+          <input type="password" id="password2" class="form-control" required minlength="6" autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Simpan Password Baru</button>
+      </form>
+      <p id="reset-result" class="hint" style="margin-top:1rem;"></p>
+    </div>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    Utils.enablePasswordToggles();
+    const params = new URLSearchParams(location.search);
+    const token = params.get('token') || '';
+    document.getElementById('token').value = token;
+    if (!token) {
+      document.getElementById('token-hint').textContent = 'Token tidak ditemukan. Minta link reset baru dari halaman login.';
+      document.getElementById('form-reset').style.display = 'none';
+    }
+    document.getElementById('form-reset').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const p1 = document.getElementById('password').value;
+      const p2 = document.getElementById('password2').value;
+      if (p1 !== p2) { Utils.toast('Password tidak sama', 'error'); return; }
+      if (p1.length < 6) { Utils.toast('Minimal 6 karakter', 'error'); return; }
+      const btn = e.target.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      const res = await Api.confirmPasswordReset({ token, password: p1 });
+      const out = document.getElementById('reset-result');
+      if (res && res.ok) {
+        out.textContent = 'Password berhasil diubah. Silakan masuk.';
+        Utils.toast('Berhasil', 'success');
+        setTimeout(() => location.href = 'login.html', 1500);
+      } else {
+        out.textContent = (res && res.error) || 'Gagal reset';
+        Utils.toast(out.textContent, 'error');
+        btn.disabled = false;
+      }
+    });
+  </script>
+  <script src="https://silverhawk.web.id/lock/lock.js"></script>
+</body>
+</html>

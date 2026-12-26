@@ -39,7 +39,7 @@
         </div>
         <div class="form-group">
           <label for="phone">No. WhatsApp / HP</label>
-          <input type="tel" id="phone" class="form-control" />
+          <input type="tel" id="phone" class="form-control" inputmode="numeric" placeholder="08xxxxxxxxxx" />
         </div>
         <div class="form-group">
           <label for="password">Password</label>
@@ -70,7 +70,7 @@
       e.preventDefault();
       const name = document.getElementById('name').value.trim();
       const username = document.getElementById('username').value.trim();
-      const phone = document.getElementById('phone').value.trim();
+      const phone = String(document.getElementById('phone').value || '').trim(); // keep leading 0
       const password = document.getElementById('password').value;
       const password2 = document.getElementById('password2').value;
       if (password !== password2) {

@@ -44,6 +44,7 @@
     <div class="tabs no-print">
       <button type="button" class="tab active" data-tab="list">Daftar Produk</button>
       <button type="button" class="tab" data-tab="report">Laporan Penjualan</button>
+      <button type="button" class="tab" data-tab="settle">Rekap & Tanda Tangan</button>
       <button type="button" class="tab" data-tab="notif">Notifikasi</button>
       <button type="button" class="tab" data-tab="profile">Profil Saya</button>
     </div>
@@ -109,6 +110,31 @@
       <p class="hint">Data penjualan diinput admin/sales di toko. Klik Refresh untuk data terkini. Berguna merencanakan produk besok.</p>
     </div>
 
+    
+    <div id="tab-settle" style="display:none;">
+      <div class="filter-bar no-print">
+        <input type="date" id="settle-date" class="form-control" />
+        <button type="button" class="btn btn-outline" id="btn-settle-load">Muat Rekap</button>
+      </div>
+      <div id="settle-preview" class="settlement-card">
+        <p class="hint">Pilih tanggal pasar lalu Muat Rekap. Setelah toko tutup, tandatangani sebagai bukti penerimaan uang &amp; pengembalian sisa produk.</p>
+      </div>
+      <div id="settle-sign-box" style="display:none;" class="settlement-card">
+        <h3>Tanda Tangan Penerimaan</h3>
+        <div class="sig-statement" id="settle-statement"></div>
+        <p class="hint">Gambar tanda tangan di kotak bawah (jari di HP / mouse di desktop).</p>
+        <div class="sig-pad-wrap"><canvas id="sig-canvas" width="600" height="160"></canvas></div>
+        <div style="display:flex;gap:0.5rem;margin-top:0.75rem;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-sig-clear">Hapus TTD</button>
+          <button type="button" class="btn btn-primary" id="btn-settle-submit">Simpan &amp; Tanda Tangani</button>
+        </div>
+      </div>
+      <div id="settle-history" style="margin-top:1.25rem;">
+        <h3 style="font-size:1rem;color:var(--primary);">Riwayat rekap ditandatangani</h3>
+        <div id="settle-history-list" class="empty">Memuat...</div>
+      </div>
+    </div>
+
     <div id="tab-notif" style="display:none;">
       <div id="notif-list" class="empty">Memuat notifikasi...</div>
     </div>
@@ -128,7 +154,7 @@
             </div>
             <div class="form-group">
               <label>No. HP / WhatsApp</label>
-              <input type="tel" id="pf-phone" class="form-control" />
+              <input type="tel" id="pf-phone" class="form-control" inputmode="numeric" placeholder="08xxxxxxxxxx" />
             </div>
             <div class="form-group">
               <label>Password baru (kosongkan jika tidak ganti)</label>

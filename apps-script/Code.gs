@@ -53,6 +53,11 @@ function setupSheets(ss) {
       'id', 'title', 'address', 'maps_url', 'maps_embed', 'area_desc',
       'nearby', 'traffic_note', 'open_hours', 'photo_url', 'photo_file_id',
       'photos_json', 'active', 'updated_at'
+    ],
+    Settlements: [
+      'id', 'supplier_id', 'sale_date', 'total_sold_qty', 'total_remain_qty',
+      'amount_due', 'signature_url', 'signature_file_id', 'statement_text',
+      'signed_at', 'product_summary_json', 'created_at'
     ]
   };
 
@@ -177,6 +182,17 @@ function toDateStr(v) {
   return s;
 }
 
+/** Force phone stored as text so leading zero is preserved in Sheets */
+function asPhoneText(v) {
+  if (v === null || v === undefined || v === '') return '';
+  var s = String(v).replace(/^'/, '').replace(/[^0-9+]/g, '');
+  if (!s) return '';
+  return "'" + s;
+}
+function stripPhone(v) {
+  return String(v || '').replace(/^'/, '');
+}
+
 function sheetToObjects(sheet) {
   const data = sheet.getDataRange().getValues();
   if (data.length < 2) return [];
@@ -298,6 +314,20 @@ function handleRequest(e, method) {
         return handlePreOrders(body, user);
       case 'approvepreorder':
         return handleApprovePreOrder(body, user);
+      case 'requestpasswordreset':
+        return handleRequestPasswordReset(body);
+      case 'confirmpasswordreset':
+        return handleConfirmPasswordReset(body);
+      case 'settlementpreview':
+        return handleSettlementPreview(body, user);
+      case 'submitsettlement':
+        return handleSubmitSettlement(body, user);
+      case 'listsettlements':
+        return handleListSettlements(body, user);
+      case 'deletesettlements':
+        return handleDeleteSettlements(body, user);
+      case 'backupsettlements':
+        return handleBackupSettlements(body, user);
       case 'init':
         getSpreadsheet(); // ensure migration
         return jsonResponse({ ok: true, message: 'DB ready', spreadsheetId: PROPS.getProperty(SS_KEY) });
@@ -338,7 +368,7 @@ function handleRegister(body) {
   const id = Utilities.getUuid();
   const hash = hashPassword(body.password);
   sh.appendRow([
-    id, body.username, body.name, body.phone || '', hash, 'supplier', 'true',
+    id, body.username, body.name, asPhoneText(body.phone), hash, 'supplier', 'true',
     new Date().toISOString(), new Date().toISOString()
   ]);
   return jsonResponse({ ok: true, message: 'Registrasi berhasil. Silakan login.' });
@@ -708,7 +738,7 @@ function handleCrudUser(body, user) {
     const row = findRow(sh, 0, user.id);
     if (row < 0) return jsonResponse({ ok: false, error: 'Not found' });
     if (body.name) sh.getRange(row, 3).setValue(body.name);
-    if (body.phone !== undefined) sh.getRange(row, 4).setValue(body.phone);
+    if (body.phone !== undefined) sh.getRange(row, 4).setValue(asPhoneText(body.phone));
     if (body.password) {
       if (String(body.password).length < 6) return jsonResponse({ ok: false, error: 'Password min 6 karakter' });
       sh.getRange(row, 5).setValue(hashPassword(body.password));
@@ -733,7 +763,7 @@ function handleCrudUser(body, user) {
       return jsonResponse({ ok: false, error: 'Role tidak valid' });
     }
     const id = Utilities.getUuid();
-    const phone = body.phone ? ("'" + String(body.phone).replace(/^'/, '')) : '';
+    const phone = asPhoneText(body.phone);
     sh.appendRow([
       id, body.username, body.name, phone, hashPassword(body.password),
       role, 'true', new Date().toISOString(), new Date().toISOString()
@@ -769,7 +799,7 @@ function handleCrudUser(body, user) {
       sh.getRange(row, 2).setValue(body.username);
     }
     if (body.name) sh.getRange(row, 3).setValue(body.name);
-    if (body.phone !== undefined) sh.getRange(row, 4).setValue(body.phone);
+    if (body.phone !== undefined) sh.getRange(row, 4).setValue(asPhoneText(body.phone));
     if (body.role) {
       if (['admin', 'sales', 'supplier'].indexOf(body.role) === -1) {
         return jsonResponse({ ok: false, error: 'Role tidak valid' });
@@ -1153,4 +1183,287 @@ function handleSetPaymentSettings(body, user) {
   if (body.gopay !== undefined) setConfigValue('gopay', String(body.gopay));
   if (body.admin_wa !== undefined) setConfigValue('admin_wa', String(body.admin_wa));
   return jsonResponse({ ok: true, message: 'Pengaturan pembayaran disimpan' });
+}
+
+// ============== PASSWORD RESET (admin only via email) ==============
+function handleRequestPasswordReset(body) {
+  const username = String(body.username || '').trim().toLowerCase();
+  if (username !== 'admin') {
+    return jsonResponse({ ok: false, error: 'Reset otomatis hanya untuk username admin' });
+  }
+  const ss = getSpreadsheet();
+  const users = sheetToObjects(ss.getSheetByName('Users'));
+  const u = users.find(x => String(x.username).toLowerCase() === 'admin' && x.role === 'admin');
+  if (!u) return jsonResponse({ ok: false, error: 'Akun admin tidak ditemukan' });
+
+  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  const exp = Date.now() + 60 * 60 * 1000; // 1 jam
+  setConfigValue('admin_reset_token', token);
+  setConfigValue('admin_reset_exp', String(exp));
+
+  const site = 'https://10rb.silverhawk.web.id';
+  const link = site + '/reset.html?token=' + encodeURIComponent(token);
+  const to = 'admin@silverhawk.web.id';
+  const subject = '[Toko Merona 10rb] Link Reset Password Admin';
+  const html = '<p>Permintaan reset password admin diterima.</p>'
+    + '<p>Klik tautan berikut (berlaku 1 jam):</p>'
+    + '<p><a href="' + link + '">' + link + '</a></p>'
+    + '<p>Jika Anda tidak meminta ini, abaikan email ini.</p>';
+  try {
+    MailApp.sendEmail({
+      to: to,
+      subject: subject,
+      htmlBody: html,
+      name: 'Toko Merona 10rb'
+    });
+  } catch (e) {
+    return jsonResponse({ ok: false, error: 'Gagal kirim email: ' + (e.message || e) });
+  }
+  return jsonResponse({ ok: true, message: 'Link reset dikirim ke admin@silverhawk.web.id (cek inbox/spam, berlaku 1 jam).' });
+}
+
+function handleConfirmPasswordReset(body) {
+  const token = String(body.token || '').trim();
+  const password = String(body.password || '');
+  if (!token || password.length < 6) {
+    return jsonResponse({ ok: false, error: 'Token atau password tidak valid (min 6 karakter)' });
+  }
+  const map = getConfigMap();
+  const saved = String(map.admin_reset_token || '');
+  const exp = Number(map.admin_reset_exp || 0);
+  if (!saved || saved !== token) {
+    return jsonResponse({ ok: false, error: 'Token tidak valid atau sudah dipakai' });
+  }
+  if (!exp || Date.now() > exp) {
+    return jsonResponse({ ok: false, error: 'Token kadaluarsa. Minta link baru.' });
+  }
+  const ss = getSpreadsheet();
+  const sh = ss.getSheetByName('Users');
+  const users = sheetToObjects(sh);
+  const u = users.find(x => String(x.username).toLowerCase() === 'admin' && x.role === 'admin');
+  if (!u) return jsonResponse({ ok: false, error: 'Admin tidak ditemukan' });
+  const row = findRow(sh, 0, u.id);
+  if (row < 0) return jsonResponse({ ok: false, error: 'Baris admin tidak ditemukan' });
+  sh.getRange(row, 5).setValue(hashPassword(password));
+  sh.getRange(row, 9).setValue(new Date().toISOString());
+  setConfigValue('admin_reset_token', '');
+  setConfigValue('admin_reset_exp', '0');
+  return jsonResponse({ ok: true, message: 'Password admin berhasil diubah' });
+}
+
+// ============== SETTLEMENT / REKAP KONSINYASI ==============
+function computeSettlementForSupplier(ss, supplierId, saleDate) {
+  const products = sheetToObjects(ss.getSheetByName('Products')).filter(p => {
+    if (p.supplier_id !== supplierId) return false;
+    if (p.status !== 'approved' && p.status !== 'partial') return false;
+    if (saleDate && toDateStr(p.sale_date) !== toDateStr(saleDate)) return false;
+    return true;
+  });
+  let totalSold = 0, totalRemain = 0, amountDue = 0;
+  const items = products.map(p => {
+    const approved = Number(p.qty_approved) || 0;
+    const sold = Number(p.qty_sold) || 0;
+    const remain = Math.max(0, approved - sold);
+    const price = Number(p.price) || 10000;
+    const supplierShare = Math.max(0, price - 1000);
+    const due = sold * supplierShare;
+    totalSold += sold;
+    totalRemain += remain;
+    amountDue += due;
+    return {
+      id: p.id,
+      name: p.name,
+      qty_approved: approved,
+      qty_sold: sold,
+      remaining: remain,
+      price: price,
+      amount_due: due
+    };
+  });
+  return { items: items, total_sold_qty: totalSold, total_remain_qty: totalRemain, amount_due: amountDue };
+}
+
+function handleSettlementPreview(body, user) {
+  if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  const saleDate = body.date ? toDateStr(body.date) : toDateStr(new Date());
+  let supplierId = user.id;
+  if (isFullAdmin(user) && body.supplier_id) supplierId = body.supplier_id;
+  else if (user.role === 'supplier') supplierId = user.id;
+  else if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+
+  const calc = computeSettlementForSupplier(ss, supplierId, saleDate);
+  const users = sheetToObjects(ss.getSheetByName('Users'));
+  const sup = users.find(u => u.id === supplierId);
+  let settlementsSheet = ss.getSheetByName('Settlements');
+  if (!settlementsSheet) { setupSheets(ss); settlementsSheet = ss.getSheetByName('Settlements'); }
+  const existing = sheetToObjects(settlementsSheet).find(s =>
+    s.supplier_id === supplierId && toDateStr(s.sale_date) === saleDate
+  );
+  return jsonResponse({
+    ok: true,
+    sale_date: saleDate,
+    supplier_id: supplierId,
+    supplier_name: sup ? sup.name : '',
+    items: calc.items,
+    total_sold_qty: calc.total_sold_qty,
+    total_remain_qty: calc.total_remain_qty,
+    amount_due: calc.amount_due,
+    already_signed: !!existing,
+    existing: existing || null
+  });
+}
+
+function handleSubmitSettlement(body, user) {
+  if (!user || user.role !== 'supplier') {
+    return jsonResponse({ ok: false, error: 'Hanya penitip yang bisa menandatangani rekap sendiri' });
+  }
+  const ss = getSpreadsheet();
+  let sheet = ss.getSheetByName('Settlements');
+  if (!sheet) { setupSheets(ss); sheet = ss.getSheetByName('Settlements'); }
+  const saleDate = body.date ? toDateStr(body.date) : toDateStr(new Date());
+  const supplierId = user.id;
+  const existing = sheetToObjects(sheet).find(s =>
+    s.supplier_id === supplierId && toDateStr(s.sale_date) === saleDate
+  );
+  if (existing) {
+    return jsonResponse({ ok: false, error: 'Rekap tanggal ini sudah ditandatangani' });
+  }
+  const calc = computeSettlementForSupplier(ss, supplierId, saleDate);
+  if (!calc.items.length) {
+    return jsonResponse({ ok: false, error: 'Tidak ada produk untuk tanggal ini' });
+  }
+  const now = new Date();
+  const when = Utilities.formatDate(now, Session.getScriptTimeZone() || 'Asia/Jakarta', 'dd MMM yyyy HH:mm') + ' WIB';
+  const amountFmt = 'Rp' + Number(calc.amount_due).toLocaleString('id-ID');
+  const statement = body.statement_text || (
+    'Dengan ini saya menyatakan telah menerima pembayaran konsinyasi sebesar ' + amountFmt
+    + ' dan menerima pengembalian produk sejumlah ' + calc.total_remain_qty
+    + ' kemasan. Tanggal/jam: ' + when + '.'
+  );
+
+  let signature_url = body.signature_url || '';
+  let signature_file_id = body.signature_file_id || '';
+  if (!signature_url && !signature_file_id) {
+    return jsonResponse({ ok: false, error: 'Tanda tangan wajib' });
+  }
+
+  const id = Utilities.getUuid();
+  sheet.appendRow([
+    id, supplierId, saleDate, calc.total_sold_qty, calc.total_remain_qty,
+    calc.amount_due, signature_url, signature_file_id, statement,
+    now.toISOString(), JSON.stringify(calc.items), now.toISOString()
+  ]);
+  return jsonResponse({
+    ok: true,
+    message: 'Rekap ditandatangani & disimpan',
+    settlement: {
+      id: id,
+      sale_date: saleDate,
+      total_sold_qty: calc.total_sold_qty,
+      total_remain_qty: calc.total_remain_qty,
+      amount_due: calc.amount_due,
+      statement_text: statement,
+      signature_url: signature_url,
+      signed_at: now.toISOString()
+    }
+  });
+}
+
+function handleListSettlements(body, user) {
+  if (!user) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  let sheet = ss.getSheetByName('Settlements');
+  if (!sheet) { setupSheets(ss); sheet = ss.getSheetByName('Settlements'); }
+  let list = sheetToObjects(sheet);
+  if (user.role === 'supplier') {
+    list = list.filter(s => s.supplier_id === user.id);
+  } else if (!isFullAdmin(user)) {
+    return jsonResponse({ ok: false, error: 'Unauthorized' });
+  }
+  if (body.date) {
+    const d = toDateStr(body.date);
+    list = list.filter(s => toDateStr(s.sale_date) === d);
+  }
+  if (body.supplier_id && isFullAdmin(user)) {
+    list = list.filter(s => s.supplier_id === body.supplier_id);
+  }
+  const users = sheetToObjects(ss.getSheetByName('Users'));
+  list = list.map(s => {
+    const sup = users.find(u => u.id === s.supplier_id);
+    let items = [];
+    try { items = JSON.parse(s.product_summary_json || '[]'); } catch (_) {}
+    return Object.assign({}, s, {
+      supplier_name: sup ? sup.name : '',
+      items: items,
+      signature_url: s.signature_url || s.signature_file_id
+    });
+  }).sort((a, b) => String(b.signed_at || '').localeCompare(String(a.signed_at || '')));
+  return jsonResponse({ ok: true, settlements: list });
+}
+
+function handleDeleteSettlements(body, user) {
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ids = body.ids || [];
+  if (!ids.length) return jsonResponse({ ok: false, error: 'Tidak ada id dipilih' });
+  const ss = getSpreadsheet();
+  const sh = ss.getSheetByName('Settlements');
+  if (!sh) return jsonResponse({ ok: false, error: 'Sheet kosong' });
+  const data = sh.getDataRange().getValues();
+  const headers = data[0];
+  const idIdx = headers.indexOf('id');
+  const sigIdx = headers.indexOf('signature_file_id');
+  let deleted = 0;
+  for (let i = data.length - 1; i >= 1; i--) {
+    const rid = String(data[i][idIdx] || '');
+    if (ids.indexOf(rid) === -1) continue;
+    const fileId = sigIdx >= 0 ? String(data[i][sigIdx] || '') : '';
+    if (fileId) {
+      try { DriveApp.getFileById(fileId).setTrashed(true); } catch (_) {}
+    }
+    sh.deleteRow(i + 1);
+    deleted++;
+  }
+  return jsonResponse({ ok: true, message: 'Dihapus: ' + deleted, deleted: deleted });
+}
+
+function handleBackupSettlements(body, user) {
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ss = getSpreadsheet();
+  let sheet = ss.getSheetByName('Settlements');
+  if (!sheet) return jsonResponse({ ok: true, count: 0, settlements: [] });
+  let list = sheetToObjects(sheet);
+  if (body.before_date) {
+    const bd = toDateStr(body.before_date);
+    list = list.filter(s => toDateStr(s.sale_date) < bd);
+  }
+  const users = sheetToObjects(ss.getSheetByName('Users'));
+  const exportRows = list.map(s => {
+    const sup = users.find(u => u.id === s.supplier_id);
+    return {
+      id: s.id,
+      supplier: sup ? sup.name : s.supplier_id,
+      sale_date: toDateStr(s.sale_date),
+      total_sold_qty: s.total_sold_qty,
+      total_remain_qty: s.total_remain_qty,
+      amount_due: s.amount_due,
+      statement_text: s.statement_text,
+      signed_at: s.signed_at,
+      signature_url: s.signature_url,
+      product_summary_json: s.product_summary_json
+    };
+  });
+  const folderId = PROPS.getProperty(DRIVE_FOLDER_KEY);
+  const folder = folderId ? DriveApp.getFolderById(folderId) : DriveApp.getRootFolder();
+  const name = 'settlements-backup-' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd-HHmmss') + '.json';
+  const file = folder.createFile(name, JSON.stringify(exportRows, null, 2), MimeType.PLAIN_TEXT);
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (_) {}
+  return jsonResponse({
+    ok: true,
+    message: 'Backup ' + exportRows.length + ' rekap',
+    count: exportRows.length,
+    fileId: file.getId(),
+    url: file.getUrl(),
+    settlements: exportRows
+  });
 }

@@ -348,7 +348,7 @@
       Utils.qsa('.tab').forEach(t => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.dataset.tab;
-      ['list', 'report', 'notif', 'profile'].forEach(t => {
+      ['list', 'report', 'settle', 'notif', 'profile'].forEach(t => {
         const el = Utils.qs('#tab-' + t);
         if (el) el.style.display = t === name ? 'block' : 'none';
       });
@@ -357,6 +357,11 @@
       if (name === 'report') {
         if (!Utils.qs('#sales-date').value) Utils.qs('#sales-date').value = Utils.today();
         loadSales({ date: Utils.qs('#sales-date').value });
+      }
+      if (name === 'settle') {
+        if (!Utils.qs('#settle-date').value) Utils.qs('#settle-date').value = Utils.today();
+        loadSettlePreview();
+        loadSettleHistory();
       }
     });
   });
@@ -373,7 +378,7 @@
   Utils.qs('#form-profile')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = Utils.qs('#pf-name').value.trim();
-    const phone = Utils.qs('#pf-phone').value.trim();
+    const phone = String(Utils.qs('#pf-phone').value || '').trim(); // keep leading zero
     const password = Utils.qs('#pf-password').value;
     const password2 = Utils.qs('#pf-password2').value;
     if (password && password !== password2) { Utils.toast('Password tidak sama', 'error'); return; }
@@ -384,6 +389,149 @@
     if (res && res.ok) {
       user.name = name; user.phone = phone;
       Utils.qs('#user-name').textContent = name;
+    }
+  });
+
+
+  // ===== Rekap & Tanda Tangan =====
+  let sigPad = null;
+
+  function initSigPad() {
+    const canvas = Utils.qs('#sig-canvas');
+    if (!canvas || canvas.dataset.ready) return;
+    canvas.dataset.ready = '1';
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    let drawing = false;
+    const pos = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const t = e.touches ? e.touches[0] : e;
+      return { x: (t.clientX - r.left) * (canvas.width / r.width), y: (t.clientY - r.top) * (canvas.height / r.height) };
+    };
+    const start = (e) => { e.preventDefault(); drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+    const move = (e) => { if (!drawing) return; e.preventDefault(); const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+    const end = () => { drawing = false; };
+    canvas.addEventListener('mousedown', start);
+    canvas.addEventListener('mousemove', move);
+    canvas.addEventListener('mouseup', end);
+    canvas.addEventListener('mouseleave', end);
+    canvas.addEventListener('touchstart', start, { passive: false });
+    canvas.addEventListener('touchmove', move, { passive: false });
+    canvas.addEventListener('touchend', end);
+    sigPad = { canvas, ctx, clear() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }, isEmpty() {
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return false;
+      return true;
+    }, toDataURL() {
+      // white background for print clarity
+      const tmp = document.createElement('canvas');
+      tmp.width = canvas.width; tmp.height = canvas.height;
+      const tctx = tmp.getContext('2d');
+      tctx.fillStyle = '#fff';
+      tctx.fillRect(0, 0, tmp.width, tmp.height);
+      tctx.drawImage(canvas, 0, 0);
+      return tmp.toDataURL('image/jpeg', 0.72);
+    }};
+  }
+
+  function buildStatement(preview) {
+    const when = new Date();
+    const tgl = when.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    const jam = when.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const amount = Utils.formatRp(preview.amount_due || 0);
+    const remain = preview.total_remain_qty || 0;
+    return 'Dengan ini saya menyatakan telah menerima pembayaran konsinyasi sebesar ' + amount
+      + ' dan menerima pengembalian produk sejumlah ' + remain
+      + ' kemasan. Tanggal/jam: ' + tgl + ' ' + jam + ' WIB.';
+  }
+
+  async function loadSettlePreview() {
+    const date = Utils.qs('#settle-date')?.value || Utils.today();
+    const box = Utils.qs('#settle-preview');
+    const signBox = Utils.qs('#settle-sign-box');
+    box.innerHTML = '<p class="hint">Memuat rekap...</p>';
+    const res = await Api.settlementPreview({ date });
+    if (!res.ok) {
+      box.innerHTML = '<p class="hint">' + Utils.escapeHtml(res.error || 'Gagal memuat') + '</p>';
+      signBox.style.display = 'none';
+      return;
+    }
+    const items = res.items || [];
+    const rows = items.length
+      ? '<div class="table-wrap"><table><thead><tr><th>Produk</th><th>Terjual</th><th>Sisa</th><th>Bagian Anda</th></tr></thead><tbody>'
+        + items.map(it => `<tr>
+          <td>${Utils.escapeHtml(it.name)}</td>
+          <td>${it.qty_sold}</td>
+          <td>${it.remaining}</td>
+          <td>${Utils.formatRp(it.amount_due)}</td>
+        </tr>`).join('')
+        + '</tbody></table></div>'
+      : '<p class="hint">Tidak ada produk approved untuk tanggal ini.</p>';
+    box.innerHTML = `
+      <h3>Rekap ${Utils.escapeHtml(res.sale_date)} — ${Utils.escapeHtml(res.supplier_name || '')}</h3>
+      <div class="settlement-row"><span>Total terjual</span><strong>${res.total_sold_qty || 0} kemasan</strong></div>
+      <div class="settlement-row"><span>Sisa dikembalikan toko</span><strong>${res.total_remain_qty || 0} kemasan</strong></div>
+      <div class="settlement-amount">Nominal diserahkan toko: ${Utils.formatRp(res.amount_due || 0)}</div>
+      ${rows}
+      ${res.already_signed ? '<p class="hint" style="color:var(--success,#059669);">✓ Sudah ditandatangani untuk tanggal ini.</p>' : ''}
+    `;
+    if (res.already_signed || !items.length) {
+      signBox.style.display = 'none';
+    } else {
+      signBox.style.display = 'block';
+      const statement = buildStatement(res);
+      Utils.qs('#settle-statement').textContent = statement;
+      initSigPad();
+      if (sigPad) sigPad.clear();
+    }
+  }
+
+  async function loadSettleHistory() {
+    const el = Utils.qs('#settle-history-list');
+    if (!el) return;
+    const res = await Api.listSettlements();
+    if (!res.ok) { el.innerHTML = '<div class="empty">Gagal memuat</div>'; return; }
+    const list = res.settlements || [];
+    if (!list.length) { el.innerHTML = '<div class="empty">Belum ada rekap ditandatangani</div>'; return; }
+    el.innerHTML = list.map(s => `
+      <div class="settlement-card">
+        <div class="settlement-meta">${Utils.formatDate(s.sale_date)} · ditandatangani ${Utils.formatDate(s.signed_at)} ${Utils.formatTime(s.signed_at)}</div>
+        <div class="settlement-row"><span>Terjual</span><strong>${s.total_sold_qty} kemasan</strong></div>
+        <div class="settlement-row"><span>Sisa dikembalikan</span><strong>${s.total_remain_qty} kemasan</strong></div>
+        <div class="settlement-amount">${Utils.formatRp(s.amount_due)}</div>
+        <p class="hint">${Utils.escapeHtml(s.statement_text || '')}</p>
+        ${s.signature_url ? `<img src="${Utils.driveImgUrl(s.signature_url, 'w400')}" alt="TTD" style="max-width:240px;background:#fff;border:1px solid #eee;border-radius:8px;" />` : ''}
+      </div>`).join('');
+  }
+
+  Utils.qs('#btn-settle-load')?.addEventListener('click', () => { loadSettlePreview(); loadSettleHistory(); });
+  Utils.qs('#btn-sig-clear')?.addEventListener('click', () => { if (sigPad) sigPad.clear(); });
+  Utils.qs('#btn-settle-submit')?.addEventListener('click', async () => {
+    if (!sigPad || sigPad.isEmpty()) { Utils.toast('Tanda tangan dulu', 'error'); return; }
+    const date = Utils.qs('#settle-date').value || Utils.today();
+    const statement = Utils.qs('#settle-statement').textContent;
+    Utils.showSaving(0, 'Mengunggah tanda tangan...');
+    const dataUrl = sigPad.toDataURL();
+    const up = await Api.upload(dataUrl);
+    if (!up.ok) {
+      Utils.hideSaving();
+      Utils.toast(up.error || 'Upload TTD gagal', 'error');
+      return;
+    }
+    const res = await Utils.backgroundSave(() => Api.submitSettlement({
+      date,
+      statement_text: statement,
+      signature_url: up.url,
+      signature_file_id: up.fileId || ''
+    }), 'Rekap berhasil ditandatangani');
+    if (res && res.ok) {
+      loadSettlePreview();
+      loadSettleHistory();
     }
   });
 
@@ -406,6 +554,7 @@
     const active = Utils.qs('.tab.active')?.dataset.tab;
     if (active === 'report') loadSales({ date: Utils.qs('#sales-date').value || undefined, all: !Utils.qs('#sales-date').value });
     if (active === 'notif') loadNotif();
+    if (active === 'settle') { loadSettlePreview(); loadSettleHistory(); }
   });
   Utils.qs('#btn-logout')?.addEventListener('click', () => { Api.setToken(null); location.href = 'login.html'; });
 

@@ -698,13 +698,14 @@
       Utils.qsa('.tab').forEach(t => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.dataset.tab;
-      ['sales', 'approve', 'products', 'preorders', 'store', 'payment', 'users', 'photos', 'profile', 'notif'].forEach(t => {
+      ['sales', 'approve', 'products', 'preorders', 'settle', 'store', 'payment', 'users', 'photos', 'profile', 'notif'].forEach(t => {
         const el = Utils.qs('#tab-' + t);
         if (el) el.style.display = t === name ? 'block' : 'none';
       });
       if (name === 'approve') loadPending();
       if (name === 'products') loadAdminProducts();
       if (name === 'preorders') loadPreOrders();
+      if (name === 'settle') loadAdminSettlements();
       if (name === 'store') loadStoreForm();
       if (name === 'payment') loadPaymentForm();
       if (name === 'users') loadUsers();
@@ -722,6 +723,7 @@
     if (active === 'approve') loadPending();
     if (active === 'products') loadAdminProducts();
     if (active === 'preorders') loadPreOrders();
+    if (active === 'settle') loadAdminSettlements();
     if (active === 'users') loadUsers();
     if (active === 'photos') loadPhotos();
     if (active === 'notif') loadNotif();

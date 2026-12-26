@@ -662,3 +662,60 @@ th[data-sort]:hover { background: #ffe4e6; }
   border: 1px solid rgba(255,255,255,0.35) !important;
 }
 .autorefresh-select option { color: #1f2937; }
+
+
+/* Menu publik rata kanan, satu baris */
+.nav-right {
+  justify-content: flex-end !important;
+  flex-wrap: nowrap !important;
+  margin-left: auto;
+}
+.header-catalog .nav-compact.nav-right {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-content: flex-end !important;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+@media (max-width: 700px) {
+  .header .nav.nav-right,
+  .header .nav-compact.nav-right {
+    justify-content: flex-end !important;
+  }
+}
+
+/* Signature pad */
+.sig-pad-wrap {
+  border: 2px dashed var(--border, #e5e7eb);
+  border-radius: 10px;
+  background: #fff;
+  touch-action: none;
+  max-width: 100%;
+}
+.sig-pad-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 160px;
+  cursor: crosshair;
+  border-radius: 8px;
+}
+.settlement-card {
+  background: #fff;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  margin-bottom: 1rem;
+}
+.settlement-card h3 { margin: 0 0 0.5rem; color: var(--primary); font-size: 1.05rem; }
+.settlement-meta { font-size: 0.9rem; color: var(--muted); margin-bottom: 0.75rem; }
+.settlement-row { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.25rem 0; font-size: 0.95rem; }
+.settlement-row strong { color: var(--text); }
+.settlement-amount { font-size: 1.2rem; font-weight: 800; color: var(--primary); margin: 0.5rem 0; }
+.sig-statement {
+  font-size: 0.88rem;
+  line-height: 1.45;
+  background: #f9fafb;
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin: 0.75rem 0;
+}

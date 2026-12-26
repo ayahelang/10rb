@@ -15,8 +15,11 @@
   <header class="header">
     <div class="header-inner">
       <a href="index.html" class="logo" style="color:#fff;text-decoration:none;">Merona <span>10rb</span></a>
-      <nav class="nav">
+      <nav class="nav nav-right">
         <a href="index.html">Katalog</a>
+        <a href="panduan.html">Panduan</a>
+        <a href="register.html">Jadi Penitip</a>
+        <a href="login.html">Masuk</a>
       </nav>
     </div>
   </header>
@@ -35,6 +38,12 @@
         </div>
         <button type="submit" class="btn btn-primary btn-block">Masuk</button>
       </form>
+      <div id="reset-offer" style="display:none;margin-top:1rem;padding:0.85rem;background:#fef3c7;border-radius:10px;font-size:0.9rem;">
+        <p style="margin:0 0 0.5rem;"><strong>3x password salah</strong> untuk akun admin.</p>
+        <p style="margin:0 0 0.65rem;">Kirim tautan reset ke email <code>admin@silverhawk.web.id</code>?</p>
+        <button type="button" id="btn-request-reset" class="btn btn-primary btn-sm">Kirim Link Reset Password</button>
+        <p id="reset-msg" class="hint" style="margin-top:0.5rem;"></p>
+      </div>
       <p style="text-align:center;margin-top:1rem;font-size:0.9rem;">
         Belum punya akun? <a href="register.html">Ikutan jadi penitip</a>
       </p>
@@ -50,6 +59,23 @@
   <script src="js/utils.js"></script>
   <script>
     Utils.enablePasswordToggles();
+    const FAIL_KEY = 'tm_admin_fails';
+    function getFails() {
+      try { return Number(sessionStorage.getItem(FAIL_KEY) || 0); } catch (_) { return 0; }
+    }
+    function setFails(n) {
+      try { sessionStorage.setItem(FAIL_KEY, String(n)); } catch (_) {}
+    }
+    function maybeShowReset(username) {
+      const box = document.getElementById('reset-offer');
+      if (!box) return;
+      const u = (username || '').trim().toLowerCase();
+      if (u === 'admin' && getFails() >= 3) box.style.display = 'block';
+      else box.style.display = 'none';
+    }
+    document.getElementById('username').addEventListener('input', (e) => maybeShowReset(e.target.value));
+    maybeShowReset(document.getElementById('username').value);
+
     document.getElementById('form-login').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = e.target.querySelector('button[type="submit"]');
@@ -59,17 +85,41 @@
       try {
         const res = await Api.login(username, password);
         if (res && res.ok) {
+          setFails(0);
           Api.setToken(res.token);
-          // Redirect immediately — panel loads data progressively
           if (res.user.role === 'admin' || res.user.role === 'sales') location.replace('admin.html');
           else location.replace('supplier.html');
           return;
+        }
+        if (username.toLowerCase() === 'admin') {
+          setFails(getFails() + 1);
+          maybeShowReset(username);
         }
         Utils.toast(res.error || 'Login gagal', 'error');
       } catch (err) {
         Utils.toast(err.message || 'Jaringan gagal', 'error');
       }
       if (btn) { btn.disabled = false; btn.textContent = 'Masuk'; }
+    });
+
+    document.getElementById('btn-request-reset').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-request-reset');
+      const msg = document.getElementById('reset-msg');
+      btn.disabled = true;
+      msg.textContent = 'Mengirim...';
+      try {
+        const res = await Api.requestPasswordReset({ username: 'admin' });
+        if (res && res.ok) {
+          msg.textContent = res.message || 'Link reset telah dikirim ke admin@silverhawk.web.id. Cek inbox/spam.';
+          Utils.toast('Link reset terkirim', 'success');
+        } else {
+          msg.textContent = (res && res.error) || 'Gagal mengirim';
+          Utils.toast(msg.textContent, 'error');
+        }
+      } catch (err) {
+        msg.textContent = err.message || 'Gagal';
+      }
+      btn.disabled = false;
     });
   </script>
   <script src="https://silverhawk.web.id/lock/lock.js"></script>

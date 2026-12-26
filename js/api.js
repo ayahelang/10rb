@@ -123,6 +123,27 @@ const Api = {
   },
   ping() {
     return this.call('ping');
+  },
+  requestPasswordReset(data) {
+    return this.call('requestpasswordreset', data);
+  },
+  confirmPasswordReset(data) {
+    return this.call('confirmpasswordreset', data);
+  },
+  settlementPreview(params = {}) {
+    return this.call('settlementpreview', params);
+  },
+  submitSettlement(data) {
+    return this.call('submitsettlement', data);
+  },
+  listSettlements(params = {}) {
+    return this.call('listsettlements', params);
+  },
+  deleteSettlements(ids) {
+    return this.call('deletesettlements', { ids });
+  },
+  backupSettlements(params = {}) {
+    return this.call('backupsettlements', params);
   }
 };
 

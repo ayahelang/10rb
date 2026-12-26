@@ -1,29 +1,33 @@
-PATCH — Toko Merona 10rb
-========================
+PATCH FEATURE — Toko Merona 10rb
 Tanggal: 2026-12-26
 
-Isi file yang berubah (struktur sama dengan root repo):
+Struktur folder = root repo. Unpack & overwrite.
 
-  admin.html          → tambah input tanggal + label jumlah ready stok
-  js/admin.js         → search Input Penjualan filter tanggal + only remaining > 0
-  js/catalog.js       → fitur "Tampilkan lagi" (load more) + thumbnail w400
+FILE BARU:
+  reset.html
 
-Cara deploy (GitHub Pages):
-1. Unpack zip ini di root repo lokal (overwrite file yang sama).
-2. Commit & push ke branch main.
-3. Atau upload manual via GitHub web ke path yang sesuai.
+FILE DIUBAH:
+  index.html          - menu: Katalog, Panduan, Jadi Penitip, Masuk (rata kanan 1 baris)
+  panduan.html        - nav + tombol "Jadi Penitip"
+  login.html          - setelah 3x gagal password admin → tawarkan reset ke admin@silverhawk.web.id
+  register.html       - phone leading zero
+  admin.html          - tab Rekap Penitip + filter sale date (dari patch sebelumnya)
+  supplier.html       - tab Rekap & Tanda Tangan
+  css/styles.css      - nav-right + settlement/signature styles
+  js/api.js           - endpoint reset + settlement
+  js/admin.js         - search ready stok + settlement admin
+  js/supplier.js      - settlement + signature pad
+  js/catalog.js       - load more (dari patch sebelumnya)
+  apps-script/Code.gs - asPhoneText, reset password email, Settlements sheet + API
 
-Perubahan detail:
-• Input Penjualan:
-  - Filter tanggal (default hari ini)
-  - Hanya produk ready stok (sisa > 0) status approved/partial
-  - Search by nama / penitip / barcode tetap berfungsi
-  - Menampilkan jumlah "(X ready)" di label
+DEPLOY:
+1. Upload/overwrite file frontend ke GitHub Pages (repo root).
+2. Paste isi apps-script/Code.gs ke project Apps Script → Deploy NEW version Web App.
+3. Buka sekali ?action=init agar sheet Settlements dibuat.
+4. Pastikan script Google login-nya boleh kirim email (MailApp) dari akun pemilik script.
+5. Email reset dikirim ke admin@silverhawk.web.id — pastikan inbox itu aktif.
 
-• Katalog publik:
-  - Tampil awal 12 card (~1 layar)
-  - Tombol "Tampilkan lagi (N tersisa)"
-  - Info "Menampilkan X dari Y produk"
-  - Thumbnail Drive memakai sz=w400 (lebih ringan)
-
-Tidak perlu ubah backend Apps Script.
+CATATAN:
+- Skema bagian penitip = harga jual − Rp1.000 (jasa toko).
+- Tanda tangan disimpan sebagai JPEG terkompres via endpoint upload yang sudah ada.
+- Backup rekap menghasilkan file JSON di folder Drive foto aplikasi.

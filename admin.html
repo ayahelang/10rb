@@ -39,6 +39,7 @@
       <button type="button" class="tab tab-fulladmin" data-tab="products">List Produk</button>
       <button type="button" class="tab tab-fulladmin" data-tab="users">Kelola Akun</button>
       <button type="button" class="tab tab-fulladmin" data-tab="preorders">Pre-Order</button>
+      <button type="button" class="tab tab-fulladmin" data-tab="settle">Rekap Penitip</button>
       <button type="button" class="tab tab-fulladmin" data-tab="store">Profil Toko</button>
       <button type="button" class="tab tab-fulladmin" data-tab="payment">Pembayaran</button>
       <button type="button" class="tab tab-fulladmin" data-tab="photos">Kelola Foto</button>
@@ -189,6 +190,19 @@
       </div>
     </div>
 
+    
+    <div id="tab-settle" style="display:none;">
+      <div class="filter-bar no-print">
+        <input type="date" id="adm-settle-date" class="form-control" />
+        <select id="adm-settle-supplier" class="form-control"><option value="">Semua penitip</option></select>
+        <button type="button" class="btn btn-outline" id="btn-adm-settle-load">Muat</button>
+        <button type="button" class="btn btn-outline" id="btn-adm-settle-backup">Backup JSON</button>
+        <button type="button" class="btn btn-primary" id="btn-adm-settle-delete" disabled>Hapus terpilih</button>
+      </div>
+      <p class="hint no-print">Backup menyimpan file JSON ke Google Drive. Hapus bulk untuk meringankan database &amp; Drive (file TTD ikut dihapus).</p>
+      <div id="adm-settle-list"><div class="empty">Memuat...</div></div>
+    </div>
+
     <div id="tab-store" style="display:none;">
       <div class="form-card" style="max-width:560px;margin:0 auto;">
         <h2>Profil / Lokasi Toko</h2>
@@ -259,7 +273,7 @@
           </div>
           <div class="form-group">
             <label>No. HP</label>
-            <input type="tel" id="pf-phone" class="form-control" />
+            <input type="tel" id="pf-phone" class="form-control" inputmode="numeric" placeholder="08xxxxxxxxxx" />
           </div>
           <div class="form-group">
             <label>Password baru (kosongkan jika tidak ganti)</label>
@@ -310,7 +324,7 @@
         </div>
         <div class="form-group">
           <label>No. HP</label>
-          <input type="tel" id="u-phone" class="form-control" />
+          <input type="tel" id="u-phone" inputmode="numeric" placeholder="08xxxxxxxxxx" class="form-control" />
         </div>
         <div class="form-group">
           <label>Role / Jabatan</label>

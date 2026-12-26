@@ -1192,34 +1192,53 @@ function handleRequestPasswordReset(body) {
     return jsonResponse({ ok: false, error: 'Reset otomatis hanya untuk username admin' });
   }
   const ss = getSpreadsheet();
-  const users = sheetToObjects(ss.getSheetByName('Users'));
+  const sh = ss.getSheetByName('Users');
+  const users = sheetToObjects(sh);
   const u = users.find(x => String(x.username).toLowerCase() === 'admin' && x.role === 'admin');
   if (!u) return jsonResponse({ ok: false, error: 'Akun admin tidak ditemukan' });
 
-  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
-  const exp = Date.now() + 60 * 60 * 1000; // 1 jam
-  setConfigValue('admin_reset_token', token);
-  setConfigValue('admin_reset_exp', String(exp));
+  // --- Alternatif utama: reset ke DEFAULT_ADMIN_PASSWORD di Script Properties ---
+  // Set di: Project Settings → Script properties → DEFAULT_ADMIN_PASSWORD
+  const defaultPw = String(PROPS.getProperty('DEFAULT_ADMIN_PASSWORD') || '').trim();
+  if (!defaultPw || defaultPw.length < 6) {
+    return jsonResponse({
+      ok: false,
+      error: 'DEFAULT_ADMIN_PASSWORD belum diset di Script Properties (min 6 karakter). Buka Apps Script → Project Settings → Script properties.'
+    });
+  }
 
-  const site = 'https://10rb.silverhawk.web.id';
-  const link = site + '/reset.html?token=' + encodeURIComponent(token);
-  const to = 'admin@silverhawk.web.id';
-  const subject = '[Toko Merona 10rb] Link Reset Password Admin';
-  const html = '<p>Permintaan reset password admin diterima.</p>'
-    + '<p>Klik tautan berikut (berlaku 1 jam):</p>'
-    + '<p><a href="' + link + '">' + link + '</a></p>'
-    + '<p>Jika Anda tidak meminta ini, abaikan email ini.</p>';
+  const row = findRow(sh, 0, u.id);
+  if (row < 0) return jsonResponse({ ok: false, error: 'Baris admin tidak ditemukan' });
+  sh.getRange(row, 5).setValue(hashPassword(defaultPw));
+  sh.getRange(row, 9).setValue(new Date().toISOString());
+
+  // Opsional: coba kirim email notifikasi + link (abaikan jika izin MailApp belum ada)
+  let emailNote = '';
   try {
+    const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+    const exp = Date.now() + 60 * 60 * 1000;
+    setConfigValue('admin_reset_token', token);
+    setConfigValue('admin_reset_exp', String(exp));
+    const site = 'https://10rb.silverhawk.web.id';
+    const link = site + '/reset.html?token=' + encodeURIComponent(token);
     MailApp.sendEmail({
-      to: to,
-      subject: subject,
-      htmlBody: html,
+      to: 'admin@silverhawk.web.id',
+      subject: '[Toko Merona 10rb] Password admin di-reset',
+      htmlBody: '<p>Password admin telah di-reset ke nilai DEFAULT_ADMIN_PASSWORD (Script Properties).</p>'
+        + '<p>Silakan login, lalu segera ganti password di Profil.</p>'
+        + '<p>Atau set password baru lewat tautan (1 jam): <a href="' + link + '">' + link + '</a></p>',
       name: 'Toko Merona 10rb'
     });
+    emailNote = ' Notifikasi juga dikirim ke admin@silverhawk.web.id.';
   } catch (e) {
-    return jsonResponse({ ok: false, error: 'Gagal kirim email: ' + (e.message || e) });
+    emailNote = ' (Email tidak terkirim — izin MailApp belum aktif; abaikan jika sudah login dengan password default.)';
   }
-  return jsonResponse({ ok: true, message: 'Link reset dikirim ke admin@silverhawk.web.id (cek inbox/spam, berlaku 1 jam).' });
+
+  return jsonResponse({
+    ok: true,
+    mode: 'default_password',
+    message: 'Password admin sudah di-reset ke DEFAULT_ADMIN_PASSWORD dari Script Properties. Login dengan password tersebut, lalu segera ganti di Profil.' + emailNote
+  });
 }
 
 function handleConfirmPasswordReset(body) {

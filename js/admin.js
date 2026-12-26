@@ -707,20 +707,21 @@
   });
 
   (async () => {
-    if (await ensureAuth()) {
+    // Auth first → show shell immediately, then load data in background
+    if (!(await ensureAuth())) return;
+    const slot = Utils.qs('#autorefresh-slot');
+    if (slot) AutoRefresh.mountSelect(slot);
+    // progressive: stats + sale list without blocking UI
+    loadStats().catch(() => {});
+    loadProductsForSale().catch(() => {});
+    AutoRefresh.start(() => {
       loadStats();
       loadProductsForSale();
-      const slot = Utils.qs('#autorefresh-slot');
-      if (slot) AutoRefresh.mountSelect(slot);
-      AutoRefresh.start(() => {
-        loadStats();
-        loadProductsForSale();
-        const active = Utils.qs('.tab.active')?.dataset.tab;
-        if (active === 'approve') loadPending();
-        if (active === 'products') loadAdminProducts();
-        if (active === 'preorders') loadPreOrders();
-        if (active === 'notif') loadNotif();
-      });
-    }
+      const active = Utils.qs('.tab.active')?.dataset.tab;
+      if (active === 'approve') loadPending();
+      if (active === 'products') loadAdminProducts();
+      if (active === 'preorders') loadPreOrders();
+      if (active === 'notif') loadNotif();
+    });
   })();
 })();

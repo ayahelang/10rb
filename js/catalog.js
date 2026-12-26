@@ -69,11 +69,12 @@
                 <span class="price ${dropped ? 'dropped' : ''}">${Utils.formatRp(price)}</span>
                 ${dropped ? `<small style="text-decoration:line-through;color:var(--muted);margin-left:0.35rem;">${Utils.formatRp(orig)}</small>` : ''}
               </div>
-              <div style="display:flex;gap:0.35rem;align-items:center;">
+              <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
                 <button type="button" class="btn-icon" data-info="${p.id}" title="Info detail">ℹ</button>
                 ${soldOut
                   ? '<button type="button" class="btn btn-sm" disabled style="opacity:0.6;">Habis</button>'
-                  : `<button type="button" class="btn btn-primary btn-sm" data-id="${p.id}">Pre-Order</button>`}
+                  : `<button type="button" class="btn btn-outline btn-sm" data-cart="${p.id}" title="Tambah ke keranjang">🛒</button>
+                     <button type="button" class="btn btn-primary btn-sm" data-id="${p.id}">Pre-Order</button>`}
               </div>
             </div>
           </div>
@@ -86,7 +87,66 @@
     Utils.qsa('[data-info]', elCatalog).forEach(btn => {
       btn.addEventListener('click', () => openInfo(btn.dataset.info));
     });
+    Utils.qsa('[data-cart]', elCatalog).forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = products.find(x => x.id === btn.dataset.cart);
+        if (!p) return;
+        Cart.add(p, 1);
+        updateCartBadge();
+        Utils.toast(p.name + ' masuk keranjang', 'success', 1800);
+      });
+    });
   }
+
+  function updateCartBadge() {
+    const el = Utils.qs('#cart-count');
+    if (!el) return;
+    const n = Cart.count();
+    el.textContent = String(n);
+    el.style.display = n > 0 ? 'inline-flex' : 'none';
+  }
+
+  function renderCartModal() {
+    const list = Cart.list();
+    const box = Utils.qs('#cart-list');
+    const totalEl = Utils.qs('#cart-total');
+    if (!box) return;
+    if (!list.length) {
+      box.innerHTML = '<p class="hint" style="text-align:center;">Keranjang kosong. Tambah produk lewat ikon 🛒 di kartu.</p>';
+      if (totalEl) totalEl.textContent = Utils.formatRp(0);
+      Utils.qs('#cart-checkout-form').style.display = 'none';
+      return;
+    }
+    box.innerHTML = list.map(it => `
+      <div class="cart-row">
+        <div class="cart-row-info">
+          <strong>${Utils.escapeHtml(it.name)}</strong>
+          <span class="hint">${Utils.formatRp(it.price)} × </span>
+          <input type="number" min="1" value="${it.qty}" data-cqty="${it.productId}" class="form-control cart-qty" />
+        </div>
+        <div class="cart-row-actions">
+          <span>${Utils.formatRp((it.price||0)*(it.qty||0))}</span>
+          <button type="button" class="btn btn-sm btn-outline" data-crm="${it.productId}">Hapus</button>
+        </div>
+      </div>`).join('');
+    if (totalEl) totalEl.textContent = Utils.formatRp(Cart.total());
+    Utils.qsa('[data-cqty]', box).forEach(inp => {
+      inp.addEventListener('change', () => {
+        Cart.setQty(inp.dataset.cqty, inp.value);
+        renderCartModal();
+        updateCartBadge();
+      });
+    });
+    Utils.qsa('[data-crm]', box).forEach(btn => {
+      btn.addEventListener('click', () => {
+        Cart.remove(btn.dataset.crm);
+        renderCartModal();
+        updateCartBadge();
+      });
+    });
+  }
+
+  let cartProofData = null;
 
   function openInfo(id) {
     const p = products.find(x => x.id === id);
@@ -275,6 +335,80 @@
       box.innerHTML = '';
     }
   }
+
+
+  // Cart UI
+  Utils.qs('#btn-cart')?.addEventListener('click', () => {
+    renderCartModal();
+    fillPaymentUI();
+    const pay = paymentCache || {};
+    if (Utils.qs('#cart-dana')) Utils.qs('#cart-dana').textContent = pay.dana || '-';
+    if (Utils.qs('#cart-gopay')) Utils.qs('#cart-gopay').textContent = pay.gopay || '-';
+    const q = Utils.qs('#cart-qris');
+    if (q && pay.qris_url) { q.src = Utils.driveImgUrl(pay.qris_url); q.style.display = 'block'; }
+    const dl = Utils.qs('#cart-qris-dl');
+    if (dl && pay.qris_url) dl.href = pay.qris_url;
+    Utils.qs('#modal-cart')?.classList.add('open');
+  });
+  Utils.qs('#btn-cart-clear')?.addEventListener('click', () => {
+    Cart.clear();
+    renderCartModal();
+    updateCartBadge();
+  });
+  Utils.qs('#btn-cart-checkout')?.addEventListener('click', () => {
+    if (!Cart.list().length) { Utils.toast('Keranjang kosong', 'error'); return; }
+    Utils.qs('#cart-checkout-form').style.display = 'block';
+  });
+  Utils.qs('#cart-proof')?.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      cartProofData = await Utils.resizeImage(file);
+      const prev = Utils.qs('#cart-proof-preview');
+      if (prev) { prev.src = cartProofData; prev.style.display = 'block'; }
+    } catch (err) { Utils.toast(err.message, 'error'); }
+  });
+  Utils.qs('#btn-cart-submit')?.addEventListener('click', async () => {
+    const items = Cart.list();
+    if (!items.length) return;
+    const name = Utils.qs('#cart-name')?.value.trim();
+    const phone = Utils.normalizePhoneInput(Utils.qs('#cart-phone')?.value || '');
+    const method = Utils.qs('#cart-pay')?.value || 'QRIS';
+    if (!name || !phone) { Utils.toast('Isi nama & nomor WA', 'error'); return; }
+    if (!cartProofData) { Utils.toast('Unggah bukti transfer', 'error'); return; }
+    Utils.showSaving(0, 'Mengunggah bukti...');
+    const up = await Api.upload(cartProofData);
+    if (!up.ok) { Utils.hideSaving(); Utils.toast('Upload bukti gagal', 'error'); return; }
+    let ok = 0, fail = 0;
+    for (const it of items) {
+      Utils.showSaving(0, 'Pre-order: ' + (it.name || '') + '...');
+      try {
+        const res = await Api.preOrder({
+          product_id: it.productId,
+          buyer_name: name,
+          buyer_phone: phone,
+          qty: it.qty,
+          payment_method: method,
+          payment_proof_url: up.url,
+          payment_proof_file_id: up.fileId || ''
+        });
+        if (res.ok) ok++; else fail++;
+      } catch (_) { fail++; }
+    }
+    Utils.hideSaving();
+    if (ok) {
+      Cart.clear();
+      updateCartBadge();
+      Utils.qs('#modal-cart')?.classList.remove('open');
+      Utils.toast(ok + ' pre-order terkirim' + (fail ? ', ' + fail + ' gagal' : ''), fail ? 'error' : 'success');
+      cartProofData = null;
+      load();
+    } else {
+      Utils.toast('Gagal mengirim pre-order', 'error');
+    }
+  });
+
+  updateCartBadge();
 
   load();
   fillPaymentUI();

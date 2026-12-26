@@ -410,21 +410,20 @@
   Utils.qs('#btn-logout')?.addEventListener('click', () => { Api.setToken(null); location.href = 'login.html'; });
 
   (async () => {
-    if (await ensureAuth()) {
-      loadStats();
+    if (!(await ensureAuth())) return;
+    const slot = Utils.qs('#autorefresh-slot');
+    if (slot) AutoRefresh.mountSelect(slot);
+    loadStats().catch(() => {});
+    loadProducts().catch(() => {});
+    AutoRefresh.start(() => {
       loadProducts();
-      const slot = Utils.qs('#autorefresh-slot');
-      if (slot) AutoRefresh.mountSelect(slot);
-      AutoRefresh.start(() => {
-        loadProducts();
-        loadStats();
-        const active = Utils.qs('.tab.active')?.dataset.tab;
-        if (active === 'report') {
-          const d = Utils.qs('#sales-date')?.value;
-          loadSales(d ? { date: d } : { all: true });
-        }
-        if (active === 'notif') loadNotif();
-      });
-    }
+      loadStats();
+      const active = Utils.qs('.tab.active')?.dataset.tab;
+      if (active === 'report') {
+        const d = Utils.qs('#sales-date')?.value;
+        loadSales(d ? { date: d } : { all: true });
+      }
+      if (active === 'notif') loadNotif();
+    });
   })();
 })();

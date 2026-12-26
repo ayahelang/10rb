@@ -49,14 +49,19 @@
 </head>
 <body data-shlock-mode="normal" data-shlock-domain="10rb.silverhawk.web.id,localhost,127.0.0.1" data-shlock-brand="Toko Merona 10rb" data-shlock-social="https://silverhawk.web.id">
   <header class="header no-print">
-    <div class="header-inner">
+    <div class="header-inner header-catalog">
       <div class="logo">Merona <span>10rb</span></div>
-      <nav class="nav">
+      <div class="header-actions">
+        <button type="button" id="btn-refresh" class="btn btn-sm header-icon-btn" title="Refresh">↻</button>
+        <button type="button" id="btn-cart" class="btn btn-sm header-icon-btn cart-btn" title="Keranjang">
+          🛒<span id="cart-count" class="cart-badge">0</span>
+        </button>
+      </div>
+      <nav class="nav nav-compact">
         <a href="index.html">Katalog</a>
         <a href="login.html">Masuk</a>
         <a href="panduan.html">Panduan</a>
         <a href="register.html">Jadi Penitip</a>
-        <button type="button" id="btn-refresh" class="btn btn-sm" style="background:rgba(255,255,255,0.2);border:none;color:#fff;">↻ Refresh</button>
       </nav>
     </div>
   </header>
@@ -79,6 +84,53 @@
       <div class="empty">Memuat katalog...</div>
     </div>
   </main>
+
+
+  <!-- Cart modal -->
+  <div id="modal-cart" class="modal-backdrop">
+    <div class="modal" style="max-width:520px;">
+      <h3>Keranjang Pre-Order</h3>
+      <div id="cart-list"></div>
+      <p style="font-weight:700;margin:0.75rem 0;">Total: <span id="cart-total" style="color:var(--primary);">Rp0</span></p>
+      <div id="cart-checkout-form" style="display:none;">
+        <div class="form-group">
+          <label>Nama Anda</label>
+          <input type="text" id="cart-name" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label>No. WhatsApp / HP</label>
+          <input type="tel" id="cart-phone" class="form-control" required placeholder="08xxxxxxxxxx" />
+        </div>
+        <div class="form-group">
+          <label>Metode Pembayaran</label>
+          <select id="cart-pay" class="form-control">
+            <option value="QRIS">QRIS</option>
+            <option value="DANA">DANA</option>
+            <option value="GoPay">GoPay</option>
+          </select>
+        </div>
+        <div class="pay-info">
+          <div><strong>DANA:</strong> <span id="cart-dana">-</span></div>
+          <div><strong>GoPay:</strong> <span id="cart-gopay">-</span></div>
+        </div>
+        <div class="qris-box">
+          <img id="cart-qris" alt="QRIS" style="max-width:180px;display:none;" />
+          <a id="cart-qris-dl" href="#" target="_blank" rel="noopener" class="hint">Buka / unduh QRIS</a>
+        </div>
+        <div class="form-group">
+          <label>Bukti transfer (wajib, &lt;500KB → dikompres)</label>
+          <input type="file" id="cart-proof" accept="image/*" class="form-control" />
+          <img id="cart-proof-preview" style="max-width:120px;margin-top:0.5rem;display:none;border-radius:8px;" />
+        </div>
+        <button type="button" id="btn-cart-submit" class="btn btn-primary btn-block">Kirim Pre-Order Semua</button>
+      </div>
+      <div style="display:flex;gap:0.5rem;margin-top:0.75rem;flex-wrap:wrap;">
+        <button type="button" id="btn-cart-checkout" class="btn btn-primary">Lanjut Checkout</button>
+        <button type="button" id="btn-cart-clear" class="btn btn-outline">Kosongkan</button>
+        <button type="button" class="btn btn-outline" onclick="document.getElementById('modal-cart').classList.remove('open')">Tutup</button>
+      </div>
+    </div>
+  </div>
 
   <footer class="footer no-print">
     <p>Bagian dari <a href="https://silverhawk.web.id" target="_blank" rel="noopener">silverhawk.web.id</a></p>

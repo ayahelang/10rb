@@ -17,7 +17,6 @@
       <a href="index.html" class="logo" style="color:#fff;text-decoration:none;">Merona <span>10rb</span></a>
       <nav class="nav">
         <a href="index.html">Katalog</a>
-        <a href="register.html">Ikutan</a>
       </nav>
     </div>
   </header>
@@ -53,17 +52,24 @@
     Utils.enablePasswordToggles();
     document.getElementById('form-login').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
       const username = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value;
-      const res = await Utils.backgroundSave(
-        () => Api.login(username, password),
-        'Berhasil masuk'
-      );
-      if (res && res.ok) {
-        Api.setToken(res.token);
-        if (res.user.role === 'admin' || res.user.role === 'sales') location.href = 'admin.html';
-        else location.href = 'supplier.html';
+      if (btn) { btn.disabled = true; btn.textContent = 'Masuk...'; }
+      try {
+        const res = await Api.login(username, password);
+        if (res && res.ok) {
+          Api.setToken(res.token);
+          // Redirect immediately — panel loads data progressively
+          if (res.user.role === 'admin' || res.user.role === 'sales') location.replace('admin.html');
+          else location.replace('supplier.html');
+          return;
+        }
+        Utils.toast(res.error || 'Login gagal', 'error');
+      } catch (err) {
+        Utils.toast(err.message || 'Jaringan gagal', 'error');
       }
+      if (btn) { btn.disabled = false; btn.textContent = 'Masuk'; }
     });
   </script>
   <script src="https://silverhawk.web.id/lock/lock.js"></script>

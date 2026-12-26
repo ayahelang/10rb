@@ -341,3 +341,75 @@ const AutoRefresh = {
     containerEl.appendChild(sel);
   }
 };
+
+/** Guest cart — localStorage only, auto-expire 24h (no sheet clutter) */
+const Cart = {
+  KEY: 'tm_cart_v1',
+  TTL_MS: 24 * 60 * 60 * 1000,
+
+  _read() {
+    try {
+      const raw = localStorage.getItem(this.KEY);
+      if (!raw) return [];
+      const data = JSON.parse(raw);
+      const items = Array.isArray(data) ? data : (data.items || []);
+      const now = Date.now();
+      const fresh = items.filter(it => it && it.addedAt && (now - it.addedAt) < this.TTL_MS);
+      if (fresh.length !== items.length) this._write(fresh);
+      return fresh;
+    } catch (_) { return []; }
+  },
+
+  _write(items) {
+    try { localStorage.setItem(this.KEY, JSON.stringify(items)); } catch (_) {}
+  },
+
+  list() { return this._read(); },
+
+  count() {
+    return this._read().reduce((s, it) => s + (Number(it.qty) || 0), 0);
+  },
+
+  total() {
+    return this._read().reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 0), 0);
+  },
+
+  add(product, qty) {
+    qty = Math.max(1, Number(qty) || 1);
+    const items = this._read();
+    const i = items.findIndex(x => x.productId === product.id);
+    if (i >= 0) {
+      items[i].qty = (Number(items[i].qty) || 0) + qty;
+      items[i].addedAt = Date.now();
+      items[i].price = Number(product.price) || items[i].price;
+      items[i].name = product.name || items[i].name;
+    } else {
+      items.push({
+        productId: product.id,
+        name: product.name || '',
+        price: Number(product.price) || 10000,
+        qty,
+        addedAt: Date.now()
+      });
+    }
+    this._write(items);
+    return items;
+  },
+
+  setQty(productId, qty) {
+    const items = this._read();
+    const i = items.findIndex(x => x.productId === productId);
+    if (i < 0) return items;
+    qty = Number(qty) || 0;
+    if (qty <= 0) items.splice(i, 1);
+    else { items[i].qty = qty; items[i].addedAt = Date.now(); }
+    this._write(items);
+    return items;
+  },
+
+  remove(productId) {
+    this._write(this._read().filter(x => x.productId !== productId));
+  },
+
+  clear() { this._write([]); }
+};

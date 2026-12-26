@@ -1,10 +1,13 @@
 /**
  * Public catalog + pre-order with payment proof
+ * + Load more ("Tampilkan lagi") agar katalog ringan
  */
 (function () {
   let products = [];
   let selectedProduct = null;
   let proofData = null;
+  let visibleCount = 12; // ~1 layar
+  const PAGE_SIZE = 12;
 
   const elCatalog = Utils.qs('#catalog');
   const elDate = Utils.qs('#filter-date');
@@ -21,10 +24,11 @@
       return;
     }
     products = res.products || [];
-    render();
+    visibleCount = PAGE_SIZE;
+    render(true);
   }
 
-  function render() {
+  function getFilteredList() {
     const q = (elQ && elQ.value || '').toLowerCase().trim();
     let list = products;
     if (q) {
@@ -34,6 +38,13 @@
         (p.description || '').toLowerCase().includes(q)
       );
     }
+    return list;
+  }
+
+  function render(reset) {
+    if (reset) visibleCount = PAGE_SIZE;
+    const list = getFilteredList();
+
     if (!list.length) {
       const d = elDate ? elDate.value : '';
       elCatalog.innerHTML = '<div class="empty" style="grid-column:1/-1;text-align:center;padding:2rem 1rem;">'
@@ -43,13 +54,18 @@
         + '</p></div>';
       return;
     }
-    elCatalog.innerHTML = list.map(p => {
-      const remaining = p.remaining != null ? p.remaining : ((Number(p.qty_approved)||0) - (Number(p.qty_sold)||0));
+
+    const show = list.slice(0, visibleCount);
+    const remaining = list.length - show.length;
+
+    elCatalog.innerHTML = show.map(p => {
+      const remainingStock = p.remaining != null ? p.remaining : ((Number(p.qty_approved)||0) - (Number(p.qty_sold)||0));
       const price = Number(p.price) || 10000;
       const orig = Number(p.original_price) || price;
       const dropped = price < orig;
-      const soldOut = remaining <= 0;
-      const img = Utils.driveImgUrl(p.photo_url || p.photo_file_id);
+      const soldOut = remainingStock <= 0;
+      // Thumbnail lebih ringan: w400 cukup untuk card
+      const img = Utils.driveImgUrl(p.photo_url || p.photo_file_id, 'w400');
       const badges = [
         dropped ? '<span class="badge badge-danger">Turun Harga</span>' : '',
         soldOut ? '<span class="badge badge-soldout">Habis</span>' : ''
@@ -61,7 +77,7 @@
           <div class="card-body">
             <div class="card-title">${Utils.escapeHtml(p.name)}</div>
             <div class="card-meta">
-              ${Utils.escapeHtml(p.supplier_name || 'Penitip')} · Sisa ${Math.max(0, remaining)}
+              ${Utils.escapeHtml(p.supplier_name || 'Penitip')} · Sisa ${Math.max(0, remainingStock)}
               ${badges}
             </div>
             <div class="price-row">
@@ -79,7 +95,16 @@
             </div>
           </div>
         </article>`;
-    }).join('');
+    }).join('') + (remaining > 0
+      ? `<div style="grid-column:1/-1;text-align:center;padding:1.25rem 0 0.5rem;">
+           <button type="button" id="btn-load-more" class="btn btn-outline">
+             Tampilkan lagi (${remaining} tersisa)
+           </button>
+           <p class="hint" style="margin-top:0.5rem;">Menampilkan ${show.length} dari ${list.length} produk</p>
+         </div>`
+      : (list.length > PAGE_SIZE
+          ? `<div style="grid-column:1/-1;text-align:center;padding:0.75rem 0;"><p class="hint">Semua ${list.length} produk ditampilkan</p></div>`
+          : ''));
 
     Utils.qsa('[data-id]', elCatalog).forEach(btn => {
       btn.addEventListener('click', () => openPreOrder(btn.dataset.id));
@@ -95,6 +120,14 @@
         updateCartBadge();
         Utils.toast(p.name + ' masuk keranjang', 'success', 1800);
       });
+    });
+
+    Utils.qs('#btn-load-more')?.addEventListener('click', () => {
+      visibleCount += PAGE_SIZE;
+      render(false);
+      // scroll sedikit ke tombol agar UX lebih nyaman
+      const btn = Utils.qs('#btn-load-more');
+      if (btn) btn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
   }
 
@@ -260,7 +293,8 @@
     load();
   });
   elDate?.addEventListener('change', load);
-  elQ?.addEventListener('input', Utils.debounce(render, 250));
+  // Reset pagination saat keyword berubah
+  elQ?.addEventListener('input', Utils.debounce(() => render(true), 250));
 
   Utils.qs('#btn-store-profile')?.addEventListener('click', () => {
     const box = Utils.qs('#store-profile-box');

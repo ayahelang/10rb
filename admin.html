@@ -50,13 +50,14 @@
       <div class="card" style="padding:1.25rem;margin-bottom:1rem;">
         <h3 style="margin-bottom:1rem;color:var(--primary);">Catat Penjualan</h3>
         <div class="filter-bar">
+          <input type="date" id="sale-date" class="form-control" title="Tanggal pasar / stok ready" />
           <input type="search" id="sale-search" class="form-control" placeholder="Cari nama produk / penitip / barcode..." />
           <select id="sale-supplier" class="form-control">
             <option value="">Semua penitip</option>
           </select>
         </div>
         <div class="form-group">
-          <label>Pilih Produk</label>
+          <label>Pilih Produk <span id="sale-product-count" style="font-weight:400;color:var(--muted);font-size:0.85rem;"></span></label>
           <select id="sale-product" class="form-control">
             <option value="">— pilih —</option>
           </select>
@@ -70,7 +71,7 @@
           <input type="text" id="sale-note" class="form-control" />
         </div>
         <button type="button" class="btn btn-primary" id="btn-sale">Simpan Penjualan</button>
-        <p class="hint">Tips: ketik di kotak pencarian atau pilih penitip dulu. Scanner barcode: fokus di pencarian lalu scan + Enter.</p>
+        <p class="hint">Hanya menampilkan produk <strong>ready stok</strong> (sisa &gt; 0) sesuai tanggal yang dipilih. Scanner barcode: fokus di kotak pencarian lalu scan + Enter.</p>
       </div>
       <div id="sale-info" style="font-size:0.9rem;color:var(--muted);"></div>
     </div>

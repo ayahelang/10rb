@@ -45,23 +45,36 @@
   }
 
   async function loadProductsForSale() {
-    const res = await Api.products({ all: 'true' });
+    const dateEl = Utils.qs('#sale-date');
+    if (dateEl && !dateEl.value) dateEl.value = Utils.today();
+    const date = dateEl ? dateEl.value : Utils.today();
+    // Ambil produk sesuai tanggal pasar + status siap jual
+    const res = await Api.products({ all: 'true', date });
     if (!res.ok) return;
-    allProducts = (res.products || []).filter(p => p.status === 'approved' || p.status === 'partial');
+    // Hanya ready stok (sisa > 0) agar input penjualan fokus ke yang bisa dijual
+    allProducts = (res.products || []).filter(p => {
+      const st = p.status === 'approved' || p.status === 'partial';
+      const remain = p.remaining != null ? Number(p.remaining) : ((Number(p.qty_approved)||0) - (Number(p.qty_sold)||0));
+      return st && remain > 0;
+    });
     const map = {};
     allProducts.forEach(p => {
       if (p.supplier_id && p.supplier_name) map[p.supplier_id] = p.supplier_name;
     });
     suppliers = Object.entries(map).map(([id, name]) => ({ id, name }));
     const selSup = Utils.qs('#sale-supplier');
-    selSup.innerHTML = '<option value="">Semua penitip</option>' +
-      suppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+    if (selSup) {
+      const prev = selSup.value;
+      selSup.innerHTML = '<option value="">Semua penitip</option>' +
+        suppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+      if (prev && suppliers.some(s => s.id === prev)) selSup.value = prev;
+    }
     renderSaleProducts();
   }
 
   function renderSaleProducts() {
     const q = (Utils.qs('#sale-search').value || '').toLowerCase().trim();
-    const sid = Utils.qs('#sale-supplier').value;
+    const sid = Utils.qs('#sale-supplier')?.value || '';
     let list = allProducts;
     if (sid) list = list.filter(p => p.supplier_id === sid);
     if (q) {
@@ -72,21 +85,34 @@
       );
     }
     const sel = Utils.qs('#sale-product');
+    if (!sel) return;
     sel.innerHTML = '<option value="">— pilih —</option>' +
       list.map(p => {
         const remain = p.remaining != null ? p.remaining : ((Number(p.qty_approved)||0)-(Number(p.qty_sold)||0));
         return `<option value="${p.id}">${esc(p.name)} · ${esc(p.supplier_name)} · sisa ${remain} · ${p.barcode || ''}</option>`;
       }).join('');
+    const countEl = Utils.qs('#sale-product-count');
+    if (countEl) {
+      countEl.textContent = list.length ? `(${list.length} ready)` : '(tidak ada ready stok)';
+    }
+  }
+
+  // Set default tanggal hari ini
+  if (Utils.qs('#sale-date') && !Utils.qs('#sale-date').value) {
+    Utils.qs('#sale-date').value = Utils.today();
   }
 
   Utils.qs('#sale-search')?.addEventListener('input', Utils.debounce(renderSaleProducts, 200));
   Utils.qs('#sale-supplier')?.addEventListener('change', renderSaleProducts);
+  Utils.qs('#sale-date')?.addEventListener('change', () => {
+    loadProductsForSale();
+  });
   Utils.qs('#sale-search')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       renderSaleProducts();
       const sel = Utils.qs('#sale-product');
-      if (sel.options.length === 2) { sel.selectedIndex = 1; Utils.qs('#sale-qty').focus(); }
+      if (sel && sel.options.length === 2) { sel.selectedIndex = 1; Utils.qs('#sale-qty')?.focus(); }
     }
   });
 

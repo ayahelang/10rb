@@ -71,11 +71,17 @@
         soldOut ? '<span class="badge badge-soldout">Habis</span>' : ''
       ].filter(Boolean).join(' ');
       return `
-        <article class="card">
-          <img class="card-img" src="${img}" alt="${Utils.escapeHtml(p.name)}" loading="lazy"
-            onerror="this.onerror=null;this.src='assets/placeholder.svg'" />
+        <article class="card product-card">
+          <div class="card-img-wrap">
+            <img class="card-img" src="${img}" alt="${Utils.escapeHtml(p.name)}" loading="lazy"
+              onerror="this.onerror=null;this.src='assets/placeholder.svg'" />
+            ${soldOut ? '' : `<button type="button" class="btn btn-outline btn-sm cart-overlay" data-cart="${p.id}" title="Tambah ke keranjang">🛒</button>`}
+          </div>
           <div class="card-body">
-            <div class="card-title">${Utils.escapeHtml(p.name)}</div>
+            <div class="card-title-row">
+              <div class="card-title">${Utils.escapeHtml(p.name)}</div>
+              <button type="button" class="btn-icon" data-info="${p.id}" title="Info detail">ℹ</button>
+            </div>
             <div class="card-meta">
               ${Utils.escapeHtml(p.supplier_name || 'Penitip')} · Sisa ${Math.max(0, remainingStock)}
               ${badges}
@@ -85,12 +91,10 @@
                 <span class="price ${dropped ? 'dropped' : ''}">${Utils.formatRp(price)}</span>
                 ${dropped ? `<small style="text-decoration:line-through;color:var(--muted);margin-left:0.35rem;">${Utils.formatRp(orig)}</small>` : ''}
               </div>
-              <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
-                <button type="button" class="btn-icon" data-info="${p.id}" title="Info detail">ℹ</button>
+              <div>
                 ${soldOut
                   ? '<button type="button" class="btn btn-sm" disabled style="opacity:0.6;">Habis</button>'
-                  : `<button type="button" class="btn btn-outline btn-sm" data-cart="${p.id}" title="Tambah ke keranjang">🛒</button>
-                     <button type="button" class="btn btn-primary btn-sm" data-id="${p.id}">Pre-Order</button>`}
+                  : `<button type="button" class="btn btn-primary btn-sm" data-id="${p.id}">Pre-Order</button>`}
               </div>
             </div>
           </div>

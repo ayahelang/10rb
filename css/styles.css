@@ -783,3 +783,64 @@ th[data-sort]:hover { background: #ffe4e6; }
   font-size: 0.9rem;
   color: #374151;
 }
+
+/* Product card improvements for mobile: cart overlay + compact layout */
+.card-img-wrap {
+  position: relative;
+}
+.cart-overlay {
+  position: absolute;
+  bottom: 0.4rem;
+  right: 0.4rem;
+  z-index: 2;
+  background: rgba(255,255,255,0.95) !important;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  padding: 0.25rem 0.45rem !important;
+  font-size: 1rem;
+  border-radius: 8px;
+}
+.card-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+.card-title-row .card-title {
+  margin-bottom: 0;
+  flex: 1;
+}
+.card-title-row .btn-icon {
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+}
+.price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+@media (max-width: 700px) {
+  .cart-overlay {
+    bottom: 0.35rem;
+    right: 0.35rem;
+  }
+}
+
+/* Admin multi-cart badges */
+.cart-count-badge {
+  display: inline-block;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  line-height: 1.1rem;
+  background: #fbbf24;
+  color: #111;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-align: center;
+  margin-left: 0.15rem;
+  vertical-align: middle;
+}
+.admin-cart-btn { font-size: 0.8rem; }

@@ -526,6 +526,19 @@
     if (!res.ok) { tbody.innerHTML = '<tr><td colspan="7">Gagal</td></tr>'; return; }
     const list = res.orders || [];
     if (!list.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Belum ada pre-order</td></tr>'; return; }
+    // Apply client sort if set
+    if (window._poSort) {
+      const k = window._poSort.key;
+      const d = window._poSort.dir === 'asc' ? 1 : -1;
+      list.sort(function(a, b) {
+        let va = a[k] || '';
+        let vb = b[k] || '';
+        if (k === 'qty' || k === 'payment_amount') { va = Number(va)||0; vb = Number(vb)||0; }
+        if (va < vb) return -1 * d;
+        if (va > vb) return 1 * d;
+        return 0;
+      });
+    }
     // Group by buyer + time window (~2 min) so multi-product cart appears together
     const groups = {};
     list.forEach(o => {
@@ -556,6 +569,7 @@
       const totalAmt = orders.reduce((s, o) => s + (Number(o.payment_amount)||0), 0);
       const ids = orders.map(o => o.id).join(',');
       return `<tr>
+        <td><input type="checkbox" class="po-check" data-ids="${ids}" /></td>
         <td>${Utils.formatDate(first.created_at)} ${Utils.formatTime(first.created_at)}</td>
         <td>${esc(first.buyer_name)}<br>${Utils.waLink(phone)}</td>
         <td>${productsHtml}</td>
@@ -592,11 +606,16 @@
     }));
     Utils.qsa('[data-po-no]').forEach(b => b.addEventListener('click', async () => {
       const ids = (b.dataset.poNo || '').split(',').filter(Boolean);
+      let lastWa = '';
       for (const id of ids) {
-        await Api.approvePreOrder({ id: id, op: 'unpaid' });
+        const r = await Api.approvePreOrder({ id: id, op: 'unpaid' });
+        if (r && r.wa_url) lastWa = r.wa_url;
       }
       Utils.toast('Ditandai belum bayar', 'success');
       loadPreOrders();
+      if (lastWa && confirm('Buka WhatsApp untuk kirim pemberitahuan penolakan ke pembeli?')) {
+        window.open(lastWa, '_blank');
+      }
     }));
     Utils.qsa('[data-po-resend]').forEach(b => b.addEventListener('click', async () => {
       const ids = (b.dataset.poResend || '').split(',').filter(Boolean);
@@ -625,7 +644,68 @@
       const modal = Utils.qs('#modal-proof');
       if (modal) modal.classList.add('show');
     }));
+
+    // selection & bulk delete
+    function updatePoSelected() {
+      const checks = Utils.qsa('.po-check:checked');
+      const count = checks.length;
+      const el = Utils.qs('#po-selected-count');
+      if (el) el.textContent = count + ' dipilih';
+      const btn = Utils.qs('#btn-po-delete');
+      if (btn) btn.disabled = count === 0;
+    }
+    Utils.qsa('.po-check').forEach(cb => cb.addEventListener('change', updatePoSelected));
+    const checkAll = Utils.qs('#po-check-all');
+    if (checkAll) {
+      checkAll.checked = false;
+      checkAll.addEventListener('change', function() {
+        Utils.qsa('.po-check').forEach(cb => cb.checked = this.checked);
+        updatePoSelected();
+      });
+    }
+    updatePoSelected();
   }
+
+  // bulk delete handler (once)
+  if (!window._poDeleteBound) {
+    window._poDeleteBound = true;
+    Utils.qs('#btn-po-delete')?.addEventListener('click', async function() {
+      const checks = Utils.qsa('.po-check:checked');
+      if (!checks.length) return;
+      if (!confirm('Hapus ' + checks.length + ' pre-order terpilih? Data penjualan tidak akan terpengaruh.')) return;
+      const ids = [];
+      checks.forEach(cb => {
+        (cb.dataset.ids || '').split(',').forEach(id => { if (id) ids.push(id); });
+      });
+      const r = await Api.call('deletepreorders', { ids: ids });
+      if (r && r.ok) {
+        Utils.toast(r.deleted + ' pre-order dihapus', 'success');
+        loadPreOrders();
+      } else {
+        Utils.toast((r && r.error) || 'Gagal hapus', 'error');
+      }
+    });
+    Utils.qs('#btn-po-select-all')?.addEventListener('click', function() {
+      const all = Utils.qs('#po-check-all');
+      if (all) { all.checked = !all.checked; all.dispatchEvent(new Event('change')); }
+    });
+  }
+
+  // sortable headers
+  let poSortKey = 'created_at';
+  let poSortDir = 'desc';
+  Utils.qsa('#preorder-table th[data-sort]').forEach(th => {
+    th.addEventListener('click', function() {
+      const key = th.dataset.sort;
+      if (poSortKey === key) poSortDir = poSortDir === 'asc' ? 'desc' : 'asc';
+      else { poSortKey = key; poSortDir = 'asc'; }
+      // re-sort current list and re-render (simple client sort on next load)
+      Utils.toast('Sort: ' + key + ' ' + poSortDir, 'info', 800);
+      // store and reload
+      window._poSort = { key: poSortKey, dir: poSortDir };
+      loadPreOrders();
+    });
+  });
   window.closeProofModal = function() {
     const m = Utils.qs('#modal-proof');
     if (m) m.classList.remove('show');

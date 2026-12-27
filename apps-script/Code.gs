@@ -314,6 +314,8 @@ function handleRequest(e, method) {
         return handlePreOrders(body, user);
       case 'approvepreorder':
         return handleApprovePreOrder(body, user);
+      case 'deletepreorders':
+        return handleDeletePreOrders(body, user);
       case 'requestpasswordreset':
         return handleRequestPasswordReset(body);
       case 'confirmpasswordreset':
@@ -1104,6 +1106,28 @@ function handlePreOrders(body, user) {
   return jsonResponse({ ok: true, orders: list.slice(0, 200) });
 }
 
+
+function handleDeletePreOrders(body, user) {
+  if (!isFullAdmin(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
+  const ids = body.ids || [];
+  if (!ids.length) return jsonResponse({ ok: false, error: 'Tidak ada data dipilih' });
+  const ss = getSpreadsheet();
+  const sh = ss.getSheetByName('PreOrders');
+  if (!sh) return jsonResponse({ ok: false, error: 'Sheet tidak ada' });
+  const data = sh.getDataRange().getValues();
+  const headers = data[0];
+  const idIdx = headers.indexOf('id');
+  if (idIdx < 0) return jsonResponse({ ok: false, error: 'Kolom id tidak ada' });
+  let deleted = 0;
+  for (let i = data.length - 1; i >= 1; i--) {
+    if (ids.indexOf(String(data[i][idIdx])) >= 0) {
+      sh.deleteRow(i + 1);
+      deleted++;
+    }
+  }
+  return jsonResponse({ ok: true, deleted: deleted, message: deleted + ' pre-order dihapus' });
+}
+
 function handleApprovePreOrder(body, user) {
   if (!isFullAdmin(user) && !canSell(user)) return jsonResponse({ ok: false, error: 'Unauthorized' });
   const ss = getSpreadsheet();
@@ -1124,7 +1148,7 @@ function handleApprovePreOrder(body, user) {
     return jsonResponse({
       ok: true,
       message: 'Ditandai belum bayar',
-      wa_url: phone ? ('https://wa.me/62' + phone.replace(/^0/, '').replace(/\D/g, '') + '?text=' + encodeURIComponent('Halo, pre-order Toko Merona 10rb Anda belum kami terima pembayarannya. Mohon konfirmasi. Terima kasih.')) : ''
+      wa_url: phone ? ('https://wa.me/62' + phone.replace(/^0/, '').replace(/\D/g, '') + '?text=' + encodeURIComponent('Halo, pre-order Toko Merona 10rb Anda ditolak karena pembayaran belum terverifikasi atau tidak masuk setelah beberapa kali kami cek. Silakan melakukan order ulang sebelum stok habis. Terima kasih.')) : ''
     });
   }
 

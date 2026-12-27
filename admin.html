@@ -182,21 +182,27 @@
 
     
     <div id="tab-preorders" style="display:none;">
+      <div style="margin-bottom:0.75rem;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-po-select-all">Pilih semua</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-po-delete" disabled style="color:var(--danger);">Hapus terpilih</button>
+        <span class="hint" id="po-selected-count">0 dipilih</span>
+      </div>
       <div class="table-wrap">
-        <table>
+        <table id="preorder-table">
           <thead>
             <tr>
-              <th>Waktu</th>
-              <th>Pembeli</th>
+              <th style="width:36px;"><input type="checkbox" id="po-check-all" title="Pilih semua" /></th>
+              <th data-sort="created_at" style="cursor:pointer;">Waktu ▾</th>
+              <th data-sort="buyer_name" style="cursor:pointer;">Pembeli</th>
               <th>Produk</th>
-              <th>Qty</th>
-              <th>Bayar</th>
+              <th data-sort="qty" style="cursor:pointer;">Qty</th>
+              <th data-sort="payment_amount" style="cursor:pointer;">Bayar</th>
               <th>Bukti</th>
-              <th>Status</th>
+              <th data-sort="status" style="cursor:pointer;">Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
-          <tbody id="preorder-tbody"><tr><td colspan="8">Memuat...</td></tr></tbody>
+          <tbody id="preorder-tbody"><tr><td colspan="9">Memuat...</td></tr></tbody>
         </table>
       </div>
     </div>

@@ -64,10 +64,20 @@
         if (el) el.textContent = Utils.formatRp(potential);
         const detail = Utils.qs('#st-products-detail');
         if (detail) {
+          const totalQty = approvedQty + pendingQty;
           detail.innerHTML =
             '<div>Disetujui: <strong>' + approvedVar + '</strong> varian · ' + approvedQty + ' qty</div>' +
             '<div>Menunggu: <strong>' + pendingVar + '</strong> varian · ' + pendingQty + ' qty</div>' +
-            '<div>Total: <strong>' + (approvedVar + pendingVar) + '</strong> varian · ' + (approvedQty + pendingQty) + ' qty</div>';
+            '<div style="margin-top:0.35rem;font-size:1.1rem;font-weight:800;color:var(--primary);">Total qty: ' + totalQty + '</div>';
+        }
+        // toggle on click
+        const box = Utils.qs('#st-products-box');
+        if (box && !box._bound) {
+          box._bound = true;
+          box.addEventListener('click', function() {
+            const d = Utils.qs('#st-products-detail');
+            if (d) d.style.display = d.style.display === 'none' ? 'block' : 'none';
+          });
         }
         const main = Utils.qs('#st-products');
         if (main) main.textContent = (approvedVar + pendingVar);

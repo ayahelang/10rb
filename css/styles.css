@@ -956,3 +956,8 @@ th[data-sort]:hover { background: #ffe4e6; }
   color: #111 !important;
   border-color: #f59e0b !important;
 }
+
+/* Flexible stat cards */
+.stat-flex { width: auto; min-width: 100px; }
+.stat-flex .value-sm { font-size: 1rem; }
+.stat-flex .value-lg { font-size: 1.6rem; font-weight: 800; }

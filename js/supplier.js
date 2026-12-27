@@ -225,19 +225,27 @@
 
   function calcPotential() {
     let omzet = 0, totalModal = 0;
+    let approvedQty = 0, pendingQty = 0;
     (products || []).forEach(p => {
       const qty = Number(p.qty_planned) || Number(p.qty_approved) || 0;
+      // Potongan konsinyasi tetap 1000, meski harga diturunkan
       const youGet = (Number(p.price) || 10000) - 1000;
       omzet += youGet * qty;
       const c = Number(p.cost_price) || 0;
       totalModal += c * qty;
+      if (p.status === 'approved' || p.status === 'partial') approvedQty += qty;
+      else if (p.status === 'pending') pendingQty += qty;
     });
     const elO = Utils.qs('#st-omzet');
     const elP = Utils.qs('#st-profit-net');
     const elM = Utils.qs('#st-modal');
+    const elQ = Utils.qs('#st-qty-detail');
     if (elO) elO.textContent = Utils.formatRp(omzet);
     if (elP) elP.textContent = Utils.formatRp(omzet - totalModal);
     if (elM) elM.textContent = Utils.formatRp(totalModal);
+    if (elQ) {
+      elQ.innerHTML = 'Disetujui: <strong>' + approvedQty + '</strong> · Menunggu: <strong>' + pendingQty + '</strong> · Total: <strong>' + (approvedQty + pendingQty) + '</strong> qty';
+    }
   }
   function openEdit(id) {
     const p = id ? products.find(x => x.id === id) : null;

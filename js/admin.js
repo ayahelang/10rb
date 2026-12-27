@@ -573,11 +573,21 @@
       if (!confirm('Setujui pre-order & kurangi stok?')) return;
       const ids = (b.dataset.poOk || '').split(',').filter(Boolean);
       let ok = 0;
+      let lastWa = '';
       for (const id of ids) {
         const r = await Api.approvePreOrder({ id: id, op: 'approve' });
-        if (r && r.ok) ok++;
+        if (r && r.ok) {
+          ok++;
+          if (r.wa_url) lastWa = r.wa_url;
+        }
       }
-      if (ok) { Utils.toast(ok + ' disetujui', 'success'); loadPreOrders(); }
+      if (ok) {
+        Utils.toast(ok + ' disetujui', 'success');
+        loadPreOrders();
+        if (lastWa && confirm('Buka WhatsApp untuk kirim struk pengambilan ke pembeli?')) {
+          window.open(lastWa, '_blank');
+        }
+      }
     }));
     Utils.qsa('[data-po-no]').forEach(b => b.addEventListener('click', async () => {
       const ids = (b.dataset.poNo || '').split(',').filter(Boolean);

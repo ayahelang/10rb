@@ -1153,7 +1153,18 @@ function handleApprovePreOrder(body, user) {
   set('payment_status', 'verified');
   set('status', 'approved');
   set('updated_at', new Date().toISOString());
-  return jsonResponse({ ok: true, message: 'Pre-order disetujui, stok dikurangi' });
+
+  // Siapkan pesan WA untuk struk pengambilan
+  const phone = String(data[idx('buyer_phone')] || '').replace(/^'/, '');
+  const buyerName = data[idx('buyer_name')] || 'Pembeli';
+  const productName = pdata[pi('name')] || 'produk';
+  const pickupMsg = 'Halo ' + buyerName + ',\n\nPre-order Toko Merona 10rb Anda sudah kami setujui.\n\n' +
+    'Produk: ' + productName + ' × ' + qty + '\n' +
+    'Silakan ambil barang di toko pada jam buka (06.00–12.00).\n\n' +
+    'Tunjukkan pesan ini sebagai bukti pengambilan.\nTerima kasih.';
+  const wa = phone ? ('https://wa.me/62' + phone.replace(/^0/, '').replace(/\D/g, '') + '?text=' + encodeURIComponent(pickupMsg)) : '';
+
+  return jsonResponse({ ok: true, message: 'Pre-order disetujui, stok dikurangi', wa_url: wa, buyer_name: buyerName, product_name: productName, qty: qty });
 }
 
 /** Write product row using headers to avoid column shift */

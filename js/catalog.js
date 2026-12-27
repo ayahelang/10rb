@@ -435,8 +435,17 @@
       Cart.clear();
       updateCartBadge();
       Utils.qs('#modal-cart')?.classList.remove('show');
-      Utils.toast(ok + ' pre-order terkirim' + (fail ? ', ' + fail + ' gagal' : ''), fail ? 'error' : 'success');
       cartProofData = null;
+      // Tampilkan konfirmasi ke pembeli
+      const box = Utils.qs('#po-success-body');
+      if (box) {
+        box.innerHTML = '<p style="font-size:1.05rem;margin:0 0 0.75rem;"><strong>Pre-order berhasil dikirim!</strong></p>' +
+          '<p>Pesanan Anda sudah disampaikan ke toko. Toko akan mengecek bukti transfer.</p>' +
+          '<p>Setelah pembayaran diverifikasi, toko akan mengirimkan <strong>struk pengambilan</strong> ke WhatsApp Anda untuk pengambilan barang di toko.</p>' +
+          '<p class="hint" style="margin-top:0.75rem;">Silakan pantau WhatsApp Anda.</p>';
+      }
+      const modal = Utils.qs('#modal-po-success');
+      if (modal) modal.classList.add('show');
       load();
     } else {
       Utils.toast('Gagal mengirim pre-order', 'error');

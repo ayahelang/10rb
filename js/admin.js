@@ -566,6 +566,7 @@
         <td style="white-space:nowrap;">
           ${st !== 'approved' ? `<button type="button" class="btn btn-sm btn-primary" data-po-ok="${ids}">Approve</button>
           <button type="button" class="btn btn-sm btn-outline" data-po-no="${ids}">Belum bayar</button>` : '✓'}
+          <button type="button" class="btn btn-sm btn-outline" data-po-resend="${ids}" style="margin-left:0.25rem;" title="Kirim ulang struk ke WA pembeli">📱 Kirim struk</button>
         </td>
       </tr>`;
     }).join('');
@@ -596,6 +597,24 @@
       }
       Utils.toast('Ditandai belum bayar', 'success');
       loadPreOrders();
+    }));
+    Utils.qsa('[data-po-resend]').forEach(b => b.addEventListener('click', async () => {
+      const ids = (b.dataset.poResend || '').split(',').filter(Boolean);
+      if (!ids.length) return;
+      // Ambil data preorder untuk bangun pesan
+      const res = await Api.call('preorders');
+      if (!res.ok || !res.orders) { Utils.toast('Gagal ambil data', 'error'); return; }
+      const orders = res.orders.filter(o => ids.includes(o.id));
+      if (!orders.length) { Utils.toast('Data tidak ditemukan', 'error'); return; }
+      const first = orders[0];
+      const phone = String(first.buyer_phone || '').replace(/^'/, '');
+      if (!phone) { Utils.toast('Nomor pembeli kosong', 'error'); return; }
+      const buyerName = first.buyer_name || 'Pembeli';
+      const productLines = orders.map(o => (o.product_name || 'produk') + ' × ' + (o.qty || 1)).join('\n');
+      const msg = 'Halo ' + buyerName + ',\n\nPre-order Toko Merona 10rb Anda sudah kami setujui.\n\n' +
+        productLines + '\n\nSilakan ambil barang di toko pada jam buka (06.00–12.00).\nTunjukkan pesan ini sebagai bukti pengambilan.\nTerima kasih.';
+      const wa = 'https://wa.me/62' + phone.replace(/^0/, '').replace(/\D/g, '') + '?text=' + encodeURIComponent(msg);
+      window.open(wa, '_blank');
     }));
     Utils.qsa('[data-proof]').forEach(b => b.addEventListener('click', () => {
       const url = b.dataset.proof;

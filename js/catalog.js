@@ -439,9 +439,17 @@
       // Tampilkan konfirmasi ke pembeli
       const box = Utils.qs('#po-success-body');
       if (box) {
+        // ambil nomor admin dari payment settings
+        let adminWa = '';
+        try {
+          const pay = await Api.call('paymentsettings');
+          if (pay && pay.ok && pay.payment && pay.payment.admin_wa) adminWa = pay.payment.admin_wa;
+        } catch (_) {}
+        const waLink = adminWa ? ('https://wa.me/62' + adminWa.replace(/^0/, '').replace(/\D/g, '')) : '';
         box.innerHTML = '<p style="font-size:1.05rem;margin:0 0 0.75rem;"><strong>Pre-order berhasil dikirim!</strong></p>' +
           '<p>Pesanan Anda sudah disampaikan ke toko. Toko akan mengecek bukti transfer.</p>' +
           '<p>Setelah pembayaran diverifikasi, toko akan mengirimkan <strong>struk pengambilan</strong> ke WhatsApp Anda untuk pengambilan barang di toko.</p>' +
+          (waLink ? '<p style="margin-top:0.75rem;">Jika belum menerima struk, hubungi admin toko:<br><a href="' + waLink + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="margin-top:0.35rem;">📱 WA Admin (' + Utils.escapeHtml(adminWa) + ')</a></p>' : '') +
           '<p class="hint" style="margin-top:0.75rem;">Silakan pantau WhatsApp Anda.</p>';
       }
       const modal = Utils.qs('#modal-po-success');

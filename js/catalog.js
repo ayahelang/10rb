@@ -204,7 +204,7 @@
     Utils.qs('#info-body').innerHTML = `
       <p><strong>Penitip:</strong> ${Utils.escapeHtml(p.supplier_name || '-')}</p>
       <p><strong>Deskripsi:</strong> ${Utils.escapeHtml(p.description || 'Tidak ada deskripsi')}</p>
-      <p><strong>Stok awal (disetujui):</strong> ${approved} kemasan ${p.status === 'pending' ? '<span class="badge badge-warning">BELUM DI-APPROVE</span>' : ''}</p>
+      <p><strong>Stok awal (disetujui):</strong> ${approved} kemasan ${p.status === 'pending' ? '<span class="badge badge-warning">BELUM DI-APPROVE</span> ' + (p.qty_planned || 0) + ' kemasan' : ''}</p>
       <p><strong>Sudah laku (hingga kini):</strong> ${sold} kemasan</p>
       <p><strong>Sisa:</strong> ${Math.max(0, remaining)} kemasan</p>
       <p><strong>Tanggal pasar:</strong> ${Utils.formatDate(p.sale_date)}</p>

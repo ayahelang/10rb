@@ -414,9 +414,7 @@
     const method = Utils.qs('#cart-pay')?.value || 'QRIS';
     if (!name || !phone) { Utils.toast('Isi nama & nomor WA', 'error'); return; }
     if (!cartProofData) { Utils.toast('Unggah bukti transfer', 'error'); return; }
-    Utils.showSaving(0, 'Mengunggah bukti...');
-    const up = await Api.upload(cartProofData);
-    if (!up.ok) { Utils.hideSaving(); Utils.toast('Upload bukti gagal', 'error'); return; }
+    Utils.showSaving(0, 'Mengirim pre-order...');
     let ok = 0, fail = 0;
     for (const it of items) {
       Utils.showSaving(0, 'Pre-order: ' + (it.name || '') + '...');
@@ -427,8 +425,7 @@
           buyer_phone: phone,
           qty: it.qty,
           payment_method: method,
-          payment_proof_url: up.url,
-          payment_proof_file_id: up.fileId || ''
+          payment_proof_base64: cartProofData
         });
         if (res.ok) ok++; else fail++;
       } catch (_) { fail++; }

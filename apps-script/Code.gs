@@ -1045,12 +1045,36 @@ function handlePreOrder(body, user) {
   const amount = qty * price;
   // phone as text to preserve leading zero
   const phone = "'" + String(body.buyer_phone || '').replace(/^'/, '');
+
+  // Upload bukti transfer jika dikirim sebagai base64 (pembeli publik tidak login)
+  let proofUrl = body.payment_proof_url || '';
+  let proofFileId = body.payment_proof_file_id || '';
+  if (!proofUrl && body.payment_proof_base64) {
+    try {
+      const folderId = PROPS.getProperty(DRIVE_FOLDER_KEY);
+      if (folderId) {
+        const folder = DriveApp.getFolderById(folderId);
+        const matches = String(body.payment_proof_base64).match(/^data:image\/(\w+);base64,(.+)$/);
+        if (matches) {
+          const contentType = 'image/' + matches[1];
+          const blob = Utilities.newBlob(Utilities.base64Decode(matches[2]), contentType, 'proof_' + Date.now() + '.' + matches[1]);
+          const file = folder.createFile(blob);
+          file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+          proofFileId = file.getId();
+          proofUrl = 'https://drive.google.com/thumbnail?id=' + proofFileId + '&sz=w800';
+        }
+      }
+    } catch (err) {
+      // lanjut tanpa bukti jika upload gagal
+    }
+  }
+
   sh.appendRow([
     id, body.product_id, body.buyer_name || '', phone,
     qty, body.payment_method || 'QRIS',
-    body.payment_proof_url ? 'paid_pending' : 'pending',
+    proofUrl ? 'paid_pending' : 'pending',
     'pending', new Date().toISOString(), new Date().toISOString(),
-    amount, body.payment_proof_url || '', body.payment_proof_file_id || '', ''
+    amount, proofUrl, proofFileId, ''
   ]);
   const nsh = ss.getSheetByName('Notifications');
   nsh.appendRow([

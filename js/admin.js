@@ -416,7 +416,7 @@
       return;
     }
     tbody.innerHTML = filteredAProducts.map(p => {
-      const img = p.photo_url || 'assets/placeholder.svg';
+      const img = Utils.driveImgUrl(p.photo_url, 'w200');
       const statusBadge = {
         pending: '<span class="badge badge-warning">Menunggu</span>',
         approved: '<span class="badge badge-success">Disetujui</span>',
@@ -526,37 +526,65 @@
     if (!res.ok) { tbody.innerHTML = '<tr><td colspan="7">Gagal</td></tr>'; return; }
     const list = res.orders || [];
     if (!list.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Belum ada pre-order</td></tr>'; return; }
-    tbody.innerHTML = list.map(o => {
-      const phone = String(o.buyer_phone || '').replace(/^'/, '');
-      const st = o.status || o.payment_status || '';
-      const proofUrl = o.payment_proof_url || (o.payment_proof_file_id ? Utils.driveImgUrl(o.payment_proof_file_id, 'w800') : '');
-      const proof = proofUrl
+    // Group by buyer + time window (~2 min) so multi-product cart appears together
+    const groups = {};
+    list.forEach(o => {
+      const t = String(o.created_at || '').slice(0, 16); // YYYY-MM-DDTHH:MM
+      const key = (o.buyer_name || '') + '|' + t;
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(o);
+    });
+    const groupKeys = Object.keys(groups);
+    tbody.innerHTML = groupKeys.map(key => {
+      const orders = groups[key];
+      const first = orders[0];
+      const phone = String(first.buyer_phone || '').replace(/^'/, '');
+      const st = first.status || first.payment_status || '';
+      const proofUrl = first.payment_proof_url || (first.payment_proof_file_id ? Utils.driveImgUrl(first.payment_proof_file_id, 'w800') : '');
+      const proofBtn = proofUrl
         ? `<button type="button" class="btn btn-sm btn-outline" data-proof="${Utils.escapeHtml(proofUrl)}" style="margin-top:0.25rem;">👁 Lihat bukti</button>`
         : '-';
+      const productsHtml = orders.map(o => {
+        const prod = adminProducts.find(p => p.id === o.product_id);
+        const img = Utils.driveImgUrl((prod && prod.photo_url) || '', 'w100');
+        return `<div style="display:flex;align-items:center;gap:0.4rem;margin:0.2rem 0;">
+          <img src="${img}" style="width:32px;height:32px;object-fit:cover;border-radius:4px;" onerror="this.src='assets/placeholder.svg'" />
+          <span>${esc(o.product_name)} × ${o.qty}</span>
+        </div>`;
+      }).join('');
+      const totalQty = orders.reduce((s, o) => s + (Number(o.qty)||0), 0);
+      const totalAmt = orders.reduce((s, o) => s + (Number(o.payment_amount)||0), 0);
+      const ids = orders.map(o => o.id).join(',');
       return `<tr>
-        <td>${Utils.formatDate(o.created_at)} ${Utils.formatTime(o.created_at)}</td>
-        <td>${esc(o.buyer_name)}<br>${Utils.waLink(phone)}</td>
-        <td>${esc(o.product_name)}</td>
-        <td>${o.qty}</td>
-        <td>${Utils.formatRp(o.payment_amount || 0)}<br><small>${esc(o.payment_method)}</small><br>${proof}</td>
+        <td>${Utils.formatDate(first.created_at)} ${Utils.formatTime(first.created_at)}</td>
+        <td>${esc(first.buyer_name)}<br>${Utils.waLink(phone)}</td>
+        <td>${productsHtml}</td>
+        <td><strong>${totalQty}</strong></td>
+        <td>${Utils.formatRp(totalAmt)}<br><small>${esc(first.payment_method)}</small><br>${proofBtn}</td>
         <td>${esc(st)}</td>
         <td style="white-space:nowrap;">
-          ${st !== 'approved' ? `<button type="button" class="btn btn-sm btn-primary" data-po-ok="${o.id}">Approve</button>
-          <button type="button" class="btn btn-sm btn-outline" data-po-no="${o.id}">Belum bayar</button>` : '✓'}
+          ${st !== 'approved' ? `<button type="button" class="btn btn-sm btn-primary" data-po-ok="${ids}">Approve</button>
+          <button type="button" class="btn btn-sm btn-outline" data-po-no="${ids}">Belum bayar</button>` : '✓'}
         </td>
       </tr>`;
     }).join('');
     Utils.qsa('[data-po-ok]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('Setujui pre-order & kurangi stok?')) return;
-      const r = await Utils.backgroundSave(() => Api.approvePreOrder({ id: b.dataset.poOk, op: 'approve' }), 'Disetujui');
-      if (r && r.ok) loadPreOrders();
+      const ids = (b.dataset.poOk || '').split(',').filter(Boolean);
+      let ok = 0;
+      for (const id of ids) {
+        const r = await Api.approvePreOrder({ id: id, op: 'approve' });
+        if (r && r.ok) ok++;
+      }
+      if (ok) { Utils.toast(ok + ' disetujui', 'success'); loadPreOrders(); }
     }));
     Utils.qsa('[data-po-no]').forEach(b => b.addEventListener('click', async () => {
-      const r = await Utils.backgroundSave(() => Api.approvePreOrder({ id: b.dataset.poNo, op: 'unpaid' }), 'Ditandai belum bayar');
-      if (r && r.ok) {
-        if (r.wa_url) window.open(r.wa_url, '_blank');
-        loadPreOrders();
+      const ids = (b.dataset.poNo || '').split(',').filter(Boolean);
+      for (const id of ids) {
+        await Api.approvePreOrder({ id: id, op: 'unpaid' });
       }
+      Utils.toast('Ditandai belum bayar', 'success');
+      loadPreOrders();
     }));
     Utils.qsa('[data-proof]').forEach(b => b.addEventListener('click', () => {
       const url = b.dataset.proof;
@@ -777,7 +805,7 @@
     if (!p) { Utils.toast('Produk tidak ditemukan', 'error'); return; }
     currentJualProduct = p;
     const imgEl = Utils.qs('#jual-img');
-    if (imgEl) imgEl.src = p.photo_url || 'assets/placeholder.svg';
+    if (imgEl) imgEl.src = Utils.driveImgUrl(p.photo_url, 'w200');
     const nameEl = Utils.qs('#jual-name');
     if (nameEl) nameEl.textContent = p.name || '';
     const priceEl = Utils.qs('#jual-price');
@@ -845,21 +873,21 @@
     }
     box.innerHTML = items.map(function(it, idx) {
       return '<div style="display:flex;gap:0.6rem;align-items:center;padding:0.5rem 0;border-bottom:1px solid #eee;">' +
-        '<img src="' + (it.product.photo_url || 'assets/placeholder.svg') + '" style="width:48px;height:48px;object-fit:cover;border-radius:6px;" />' +
+        '<img src="' + Utils.driveImgUrl(it.product.photo_url, 'w200') + '" style="width:48px;height:48px;object-fit:cover;border-radius:6px;" />' +
         '<div style="flex:1;">' +
           '<div style="font-weight:600;">' + Utils.escapeHtml(it.product.name) + '</div>' +
           '<div class="hint">' + Utils.formatRp(it.product.price || 10000) + '</div>' +
-          '<div style="display:flex;gap:0.4rem;margin-top:0.3rem;align-items:center;flex-wrap:wrap;">' +
-            '<input type="number" min="1" value="' + it.qty + '" data-cqty="' + idx + '" class="form-control" style="width:4.2rem;padding:0.2rem 0.3rem;" />' +
-            '<select data-cpay="' + idx + '" class="form-control" style="width:auto;padding:0.2rem 0.3rem;">' +
-              '<option value="Cash"' + (it.pay==='Cash'?' selected':'') + '>Cash</option>' +
-              '<option value="QRIS"' + (it.pay==='QRIS'?' selected':'') + '>QRIS</option>' +
-              '<option value="Dana"' + (it.pay==='Dana'?' selected':'') + '>Dana</option>' +
-              '<option value="Gopay"' + (it.pay==='Gopay'?' selected':'') + '>Gopay</option>' +
-            '</select>' +
-          '</div>' +
         '</div>' +
-        '<button type="button" class="btn btn-sm btn-outline" data-cdel="' + idx + '" style="color:var(--danger);">Hapus</button>' +
+        '<div style="display:flex;align-items:center;gap:0.4rem;">' +
+          '<input type="number" min="1" value="' + it.qty + '" data-cqty="' + idx + '" class="form-control" style="width:3.5rem;padding:0.2rem 0.3rem;" />' +
+          '<select data-cpay="' + idx + '" class="form-control" style="width:auto;padding:0.2rem 0.3rem;font-size:0.85rem;">' +
+            '<option value="Cash"' + (it.pay==='Cash'?' selected':'') + '>Cash</option>' +
+            '<option value="QRIS"' + (it.pay==='QRIS'?' selected':'') + '>QRIS</option>' +
+            '<option value="Dana"' + (it.pay==='Dana'?' selected':'') + '>Dana</option>' +
+            '<option value="Gopay"' + (it.pay==='Gopay'?' selected':'') + '>Gopay</option>' +
+          '</select>' +
+          '<button type="button" class="btn btn-sm btn-outline" data-cdel="' + idx + '" style="color:var(--danger);">Hapus</button>' +
+        '</div>' +
       '</div>';
     }).join('');
 
@@ -893,7 +921,8 @@
       let okCount = 0;
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        const note = 'pay:' + it.pay + '|cart:' + viewingCart;
+        const buyer = (Utils.qs('#cart-buyer-name') && Utils.qs('#cart-buyer-name').value || '').trim();
+        const note = 'pay:' + it.pay + '|cart:' + viewingCart + (buyer ? '|buyer:' + buyer : '');
         const res = await Api.sale({ product_id: it.product.id, qty: it.qty, note: note });
         if (res && res.ok) okCount++;
         else Utils.toast((res && res.error) || ('Gagal catat ' + it.product.name), 'error');

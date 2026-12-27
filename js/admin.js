@@ -35,6 +35,21 @@
     return true;
   }
 
+
+  function showAdminOverlay(title, html) {
+    let ov = document.getElementById('admin-detail-overlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'admin-detail-overlay';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;';
+      ov.innerHTML = '<div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:400px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,0.2);"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;"><strong id="aov-title" style="font-size:1.15rem;"></strong><button type="button" id="aov-close" style="background:none;border:none;font-size:1.4rem;cursor:pointer;line-height:1;">&times;</button></div><div id="aov-body"></div></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', function(e) { if (e.target === ov || e.target.id === 'aov-close') ov.style.display = 'none'; });
+    }
+    document.getElementById('aov-title').textContent = title;
+    document.getElementById('aov-body').innerHTML = html;
+    ov.style.display = 'flex';
+  }
   async function loadStats() {
     const res = await Api.stats();
     if (res.ok && res.stats) {
@@ -64,21 +79,19 @@
         });
         const el = Utils.qs('#st-potential');
         if (el) el.textContent = Utils.formatRp(potential);
-        const detail = Utils.qs('#st-products-detail');
-        if (detail) {
-          const totalQty = approvedQty + pendingQty;
-          detail.innerHTML =
-            '<div>Disetujui: <strong>' + approvedVar + '</strong> varian · ' + approvedQty + ' qty</div>' +
-            '<div>Menunggu: <strong>' + pendingVar + '</strong> varian · ' + pendingQty + ' qty</div>' +
-            '<div style="margin-top:0.35rem;font-size:1.1rem;font-weight:800;color:var(--primary);">Total qty: ' + totalQty + '</div>';
-        }
-        // toggle on click
+        // overlay on click
         const box = Utils.qs('#st-products-box');
         if (box && !box._bound) {
           box._bound = true;
           box.addEventListener('click', function() {
-            const d = Utils.qs('#st-products-detail');
-            if (d) d.style.display = d.style.display === 'none' ? 'block' : 'none';
+            const totalQty = approvedQty + pendingQty;
+            const html =
+              '<div style="font-size:1.1rem;line-height:1.6;">' +
+              '<div style="margin-bottom:0.6rem;">Disetujui: <strong>' + approvedVar + '</strong> varian · ' + approvedQty + ' qty</div>' +
+              '<div style="margin-bottom:0.6rem;">Menunggu: <strong>' + pendingVar + '</strong> varian · ' + pendingQty + ' qty</div>' +
+              '<div style="margin-top:0.6rem;font-size:1.4rem;font-weight:800;color:var(--primary);">Total qty: ' + totalQty + '</div>' +
+              '</div>';
+            showAdminOverlay('Detail Produk', html);
           });
         }
         const main = Utils.qs('#st-products');

@@ -240,26 +240,38 @@
     const detail = Utils.qs('#st-profit-detail');
     const profit = omzet - totalModal;
     if (elP) elP.textContent = Utils.formatRp(profit);
-    if (detail) {
-      const totalQty = approvedQty + pendingQty;
-      const totalVar = (products || []).length;
-      detail.innerHTML =
-        '<div style="margin-bottom:0.4rem;">Disetujui: <strong>' + approvedVar + '</strong> varian · ' + approvedQty + ' qty</div>' +
-        '<div>Menunggu: <strong>' + pendingVar + '</strong> varian · ' + pendingQty + ' qty</div>' +
-        '<div style="margin:0.3rem 0;font-weight:700;color:var(--primary);">Total: ' + (approvedVar+pendingVar) + ' varian · ' + totalQty + ' qty</div>' +
-        '<div><strong>Potensi Omzet:</strong> ' + Utils.formatRp(omzet) + '</div>' +
-        '<div><strong>Total Modal:</strong> ' + Utils.formatRp(totalModal) + '</div>' +
-        '<div style="margin-top:0.35rem;font-size:0.95rem;font-weight:700;color:var(--success);">Profit: ' + Utils.formatRp(profit) + '</div>';
-    }
-    // toggle
+    // overlay detail
     const box = Utils.qs('#st-profit-box');
     if (box && !box._bound) {
       box._bound = true;
       box.addEventListener('click', function() {
-        const d = Utils.qs('#st-profit-detail');
-        if (d) d.style.display = d.style.display === 'none' ? 'block' : 'none';
+        const totalQty = approvedQty + pendingQty;
+        const html =
+          '<div style="font-size:1.1rem;line-height:1.6;">' +
+          '<div style="margin-bottom:0.6rem;">Disetujui: <strong>' + approvedVar + '</strong> varian · ' + approvedQty + ' qty</div>' +
+          '<div style="margin-bottom:0.6rem;">Menunggu: <strong>' + pendingVar + '</strong> varian · ' + pendingQty + ' qty</div>' +
+          '<div style="margin:0.5rem 0 0.8rem;font-size:1.25rem;font-weight:800;color:var(--primary);">Total: ' + (approvedVar+pendingVar) + ' varian · ' + totalQty + ' qty</div>' +
+          '<div style="margin-bottom:0.4rem;"><strong>Potensi Omzet:</strong> ' + Utils.formatRp(omzet) + '</div>' +
+          '<div><strong>Total Modal:</strong> ' + Utils.formatRp(totalModal) + '</div>' +
+          '</div>';
+        showOverlay('Detail Potensi Profit', html);
       });
     }
+  }
+
+  function showOverlay(title, html) {
+    let ov = document.getElementById('detail-overlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'detail-overlay';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;';
+      ov.innerHTML = '<div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:420px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,0.2);"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;"><strong id="ov-title" style="font-size:1.15rem;"></strong><button type="button" id="ov-close" style="background:none;border:none;font-size:1.4rem;cursor:pointer;line-height:1;">&times;</button></div><div id="ov-body"></div></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', function(e) { if (e.target === ov || e.target.id === 'ov-close') ov.style.display = 'none'; });
+    }
+    document.getElementById('ov-title').textContent = title;
+    document.getElementById('ov-body').innerHTML = html;
+    ov.style.display = 'flex';
   }
   function openEdit(id) {
     const p = id ? products.find(x => x.id === id) : null;

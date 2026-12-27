@@ -50,7 +50,7 @@
       elCatalog.innerHTML = '<div class="empty" style="grid-column:1/-1;text-align:center;padding:2rem 1rem;">'
         + '<p><strong>Belum ada produk untuk tanggal ini' + (d ? ' (' + d + ')' : '') + '.</strong></p>'
         + '<p style="font-size:0.9rem;max-width:420px;margin:0.5rem auto;color:var(--muted);">'
-        + 'Produk harus disetujui admin dulu. Pastikan tanggal pasar sama, lalu Refresh.'
+        + 'Klik tanggal di atas pindahkan ke hari besok atau lusa biasanya sudah ada rencana produk yg akan dipasarkan dan lokasi toko-nya.'
         + '</p></div>';
       return;
     }

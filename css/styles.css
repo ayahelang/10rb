@@ -901,3 +901,38 @@ th[data-sort]:hover { background: #ffe4e6; }
 }
 .report-profit-label { font-size: 0.85rem; color: #be123c; font-weight: 600; }
 .report-profit-value { font-size: 1.45rem; font-weight: 800; color: #e11d48; margin-top: 0.15rem; }
+
+/* Mobile: keep price and Pre-Order on one line */
+@media (max-width: 480px) {
+  .price-row {
+    flex-wrap: nowrap !important;
+    gap: 0.35rem !important;
+  }
+  .price-row .price {
+    font-size: 0.95rem !important;
+  }
+  .price-row .btn {
+    font-size: 0.75rem !important;
+    padding: 0.3rem 0.5rem !important;
+    white-space: nowrap;
+  }
+  .price-row small {
+    display: none;
+  }
+}
+
+/* Tab badge for pre-order count */
+.tab-badge {
+  display: inline-block;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  line-height: 1.1rem;
+  background: #fbbf24;
+  color: #111;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-align: center;
+  margin-left: 0.25rem;
+  vertical-align: middle;
+}

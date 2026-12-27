@@ -982,8 +982,11 @@ function handleStoreProfile(body, user) {
   const ss = getSpreadsheet();
   let sh = ss.getSheetByName('StoreProfile');
   if (!sh) { setupSheets(ss); sh = ss.getSheetByName('StoreProfile'); }
-  let rows = sheetToObjects(sh).filter(r => r.active !== 'false' && r.active !== false);
-  // public: only active profiles
+  let rows = sheetToObjects(sh);
+  // public: only active; admin: all
+  if (!isFullAdmin(user)) {
+    rows = rows.filter(r => r.active !== 'false' && r.active !== false);
+  }
   return jsonResponse({ ok: true, profiles: rows });
 }
 
@@ -1018,6 +1021,18 @@ function handleCrudStoreProfile(body, user) {
     const ui = headers.indexOf('updated_at');
     if (ui >= 0) sh.getRange(row, ui + 1).setValue(new Date().toISOString());
     return jsonResponse({ ok: true, message: 'Profil toko diperbarui' });
+  }
+  if (op === 'setactive') {
+    const data = sh.getDataRange().getValues();
+    const headers = data[0];
+    const idIdx = headers.indexOf('id');
+    const actIdx = headers.indexOf('active');
+    if (idIdx < 0 || actIdx < 0) return jsonResponse({ ok: false, error: 'Kolom tidak lengkap' });
+    for (let i = 1; i < data.length; i++) {
+      const isTarget = String(data[i][idIdx]) === String(body.id);
+      sh.getRange(i + 1, actIdx + 1).setValue(isTarget ? 'true' : 'false');
+    }
+    return jsonResponse({ ok: true, message: 'Toko aktif diperbarui' });
   }
   if (op === 'delete') {
     const row = findRow(sh, 0, body.id);

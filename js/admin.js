@@ -136,23 +136,73 @@
     if (!isFullAdmin()) return;
     const res = await Api.products({ all: 'true' });
     const tbody = Utils.qs('#approve-tbody');
-    if (!res.ok) { tbody.innerHTML = '<tr><td colspan="6">Gagal</td></tr>'; return; }
-    const list = (res.products || []).filter(p => p.status === 'pending' || p.status === 'approved' || p.status === 'partial')
-      .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    if (!list.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty">Tidak ada data</td></tr>'; return; }
+    if (!res.ok) { tbody.innerHTML = '<tr><td colspan="7">Gagal</td></tr>'; return; }
+    let list = (res.products || []).filter(p => p.status === 'pending');
+    // sort
+    if (window._apSort) {
+      const k = window._apSort.key, d = window._apSort.dir === 'asc' ? 1 : -1;
+      list.sort(function(a, b) {
+        let va = a[k] || '', vb = b[k] || '';
+        if (k === 'qty_planned') { va = Number(va)||0; vb = Number(vb)||0; }
+        if (va < vb) return -1*d; if (va > vb) return 1*d; return 0;
+      });
+    } else {
+      list.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    }
+    if (!list.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Tidak ada yang menunggu approval</td></tr>'; return; }
     tbody.innerHTML = list.map(p => {
-      const can = p.status === 'pending';
       return `<tr>
+        <td><input type="checkbox" class="ap-check" data-id="${p.id}" /></td>
         <td><strong>${esc(p.name)}</strong></td>
         <td>${esc(p.supplier_name)}</td>
-        <td>${p.qty_planned || 0}</td>
+        <td style="text-align:center;">${p.qty_planned || 0}</td>
         <td>${Utils.formatDate(p.sale_date)}</td>
-        <td>${p.status === 'pending' ? '<span class="badge badge-warning">Menunggu</span>' : '<span class="badge badge-success">' + p.status + '</span>'}</td>
-        <td>${can ? `<button type="button" class="btn btn-sm btn-primary" data-ap="${p.id}" data-qty="${p.qty_planned}">Approve</button>` : '-'}</td>
+        <td><span class="badge badge-warning">Menunggu</span></td>
+        <td><button type="button" class="btn btn-sm btn-primary" data-ap="${p.id}" data-qty="${p.qty_planned}">Approve</button></td>
       </tr>`;
     }).join('');
     Utils.qsa('[data-ap]').forEach(btn => {
       btn.addEventListener('click', () => openApprove(btn.dataset.ap, btn.dataset.qty));
+    });
+    // selection
+    function updateApSel() {
+      const n = Utils.qsa('.ap-check:checked').length;
+      const el = Utils.qs('#ap-selected-count'); if (el) el.textContent = n + ' dipilih';
+      const btn = Utils.qs('#btn-ap-delete'); if (btn) btn.disabled = n === 0;
+    }
+    Utils.qsa('.ap-check').forEach(cb => cb.addEventListener('change', updateApSel));
+    const ca = Utils.qs('#ap-check-all');
+    if (ca) { ca.checked = false; ca.onchange = function() { Utils.qsa('.ap-check').forEach(c => c.checked = this.checked); updateApSel(); }; }
+    updateApSel();
+  }
+
+  // Approval bulk delete (only pending, does not affect List Produk)
+  if (!window._apDelBound) {
+    window._apDelBound = true;
+    Utils.qs('#btn-ap-delete')?.addEventListener('click', async function() {
+      const checks = Utils.qsa('.ap-check:checked');
+      if (!checks.length) return;
+      if (!confirm('Hapus ' + checks.length + ' pengajuan yang masih menunggu? Data di List Produk tidak terpengaruh.')) return;
+      let ok = 0;
+      for (const cb of checks) {
+        const r = await Api.deleteProduct(cb.dataset.id);
+        if (r && r.ok) ok++;
+      }
+      Utils.toast(ok + ' dihapus', 'success');
+      loadPending();
+    });
+    Utils.qs('#btn-ap-select-all')?.addEventListener('click', function() {
+      const all = Utils.qs('#ap-check-all');
+      if (all) { all.checked = !all.checked; all.dispatchEvent(new Event('change')); }
+    });
+    // sort headers
+    Utils.qsa('#approve-table th[data-sort]').forEach(th => {
+      th.addEventListener('click', function() {
+        const key = th.dataset.sort;
+        if (!window._apSort || window._apSort.key !== key) window._apSort = { key, dir: 'asc' };
+        else window._apSort.dir = window._apSort.dir === 'asc' ? 'desc' : 'asc';
+        loadPending();
+      });
     });
   }
 
@@ -183,10 +233,19 @@
     const tbody = Utils.qs('#users-tbody');
     if (!res.ok) { tbody.innerHTML = '<tr><td colspan="6">Gagal</td></tr>'; return; }
     const list = res.users || [];
+    // sort
+    if (window._userSort) {
+      const k = window._userSort.key, d = window._userSort.dir === 'asc' ? 1 : -1;
+      list.sort(function(a, b) {
+        let va = (a[k] || '') + '', vb = (b[k] || '') + '';
+        if (va < vb) return -1*d; if (va > vb) return 1*d; return 0;
+      });
+    }
     tbody.innerHTML = list.map(u => {
       const active = !(u.active === 'false' || u.active === false);
       const roleLabel = { admin: 'Admin', sales: 'Sales', supplier: 'Penitip' }[u.role] || u.role;
       return `<tr>
+        <td><input type="checkbox" class="user-check" data-id="${u.id}" /></td>
         <td>${esc(u.username)}</td>
         <td>${esc(u.name)}</td>
         <td>${Utils.waLink(u.phone)}</td>
@@ -200,6 +259,16 @@
         </td>
       </tr>`;
     }).join('');
+    // selection
+    function updateUserSel() {
+      const n = Utils.qsa('.user-check:checked').length;
+      const el = Utils.qs('#user-selected-count'); if (el) el.textContent = n + ' dipilih';
+      const btn = Utils.qs('#btn-user-delete'); if (btn) btn.disabled = n === 0;
+    }
+    Utils.qsa('.user-check').forEach(cb => cb.addEventListener('change', updateUserSel));
+    const uca = Utils.qs('#user-check-all');
+    if (uca) { uca.checked = false; uca.onchange = function() { Utils.qsa('.user-check').forEach(c => c.checked = this.checked); updateUserSel(); }; }
+    updateUserSel();
     Utils.qsa('[data-edit]').forEach(btn => {
       btn.addEventListener('click', () => {
         try { openUserModal(JSON.parse(btn.getAttribute('data-edit'))); } catch (_) {}
@@ -580,7 +649,7 @@
         <td style="white-space:nowrap;">
           ${st !== 'approved' ? `<button type="button" class="btn btn-sm btn-primary" data-po-ok="${ids}">Approve</button>
           <button type="button" class="btn btn-sm btn-outline" data-po-no="${ids}">Belum bayar</button>` : '✓'}
-          <button type="button" class="btn btn-sm btn-outline" data-po-resend="${ids}" style="margin-left:0.25rem;" title="Kirim ulang struk ke WA pembeli">📱 Kirim struk</button>
+          ${st === 'approved' ? `<button type="button" class="btn btn-sm btn-outline" data-po-resend="${ids}" style="margin-left:0.25rem;" title="Kirim ulang struk ke WA pembeli">📱 Kirim struk</button>` : ''}
         </td>
       </tr>`;
     }).join('');
@@ -664,6 +733,14 @@
       });
     }
     updatePoSelected();
+
+    // update pre-order badge
+    const pendingCount = (res.orders || []).filter(o => (o.status || '') !== 'approved').length;
+    const badge = Utils.qs('#po-badge');
+    if (badge) {
+      badge.textContent = pendingCount;
+      badge.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+    }
   }
 
   // bulk delete handler (once)
@@ -717,7 +794,38 @@
   async function loadStoreForm() {
     const res = await Api.storeProfile();
     if (!res.ok) return;
-    const p = (res.profiles || [])[0] || {};
+    const profiles = res.profiles || [];
+    const box = Utils.qs('#store-list');
+    if (box) {
+      if (!profiles.length) {
+        box.innerHTML = '<p class="hint">Belum ada profil toko.</p>';
+      } else {
+        box.innerHTML = profiles.map(p => {
+          const active = p.active !== 'false' && p.active !== false;
+          return '<div style="display:flex;align-items:center;gap:0.5rem;padding:0.4rem 0;border-bottom:1px solid #eee;">' +
+            '<span style="flex:1;"><strong>' + Utils.escapeHtml(p.title || 'Toko') + '</strong> ' +
+            (active ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-warning">Nonaktif</span>') +
+            '<br><small class="hint">' + Utils.escapeHtml(p.address || '') + '</small></span>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-store-edit="' + p.id + '">Edit</button>' +
+            (active ? '' : '<button type="button" class="btn btn-sm btn-primary" data-store-active="' + p.id + '">Aktifkan</button>') +
+            '</div>';
+        }).join('');
+        Utils.qsa('[data-store-edit]').forEach(b => b.addEventListener('click', () => {
+          const p = profiles.find(x => x.id === b.dataset.storeEdit);
+          if (p) fillStoreForm(p);
+        }));
+        Utils.qsa('[data-store-active]').forEach(b => b.addEventListener('click', async () => {
+          const r = await Api.call('crudstoreprofile', { op: 'setactive', id: b.dataset.storeActive });
+          if (r && r.ok) { Utils.toast('Toko aktif diperbarui', 'success'); loadStoreForm(); }
+        }));
+      }
+    }
+    // load first active or first into form
+    const activeOne = profiles.find(p => p.active !== 'false' && p.active !== false) || profiles[0] || {};
+    fillStoreForm(activeOne);
+  }
+
+  function fillStoreForm(p) {
     const set = (id, v) => { const el = Utils.qs(id); if (el) el.value = v || ''; };
     set('#st-id', p.id || '');
     set('#st-title', p.title || '');
@@ -733,7 +841,14 @@
       else if (p.photo_url) storePhotos = [{ url: p.photo_url, fileId: p.photo_file_id || '' }];
     } catch (_) {}
     renderStorePhotos();
+    const title = Utils.qs('#store-form-title');
+    if (title) title.textContent = p.id ? 'Edit Profil Toko' : 'Profil Toko Baru';
   }
+
+  Utils.qs('#btn-store-new')?.addEventListener('click', () => {
+    fillStoreForm({});
+    Utils.toast('Form dikosongkan untuk profil baru', 'info', 1500);
+  });
 
   function renderStorePhotos() {
     const box = Utils.qs('#st-photos-preview');
@@ -957,7 +1072,33 @@
         return;
       }
       carts[cartNum].push({ product: currentJualProduct, qty: qty, pay: pay });
-      updateCartBadges();
+    
+  // Users bulk delete
+  if (!window._userDelBound) {
+    window._userDelBound = true;
+    Utils.qs('#btn-user-delete')?.addEventListener('click', async function() {
+      const checks = Utils.qsa('.user-check:checked');
+      if (!checks.length) return;
+      if (!confirm('Hapus ' + checks.length + ' akun terpilih?')) return;
+      let ok = 0;
+      for (const cb of checks) {
+        const r = await Api.call('cruduser', { op: 'delete', id: cb.dataset.id });
+        if (r && r.ok) ok++;
+      }
+      Utils.toast(ok + ' akun dihapus', 'success');
+      loadUsers();
+    });
+    Utils.qsa('#users-table th[data-sort]').forEach(th => {
+      th.addEventListener('click', function() {
+        const key = th.dataset.sort;
+        if (!window._userSort || window._userSort.key !== key) window._userSort = { key, dir: 'asc' };
+        else window._userSort.dir = window._userSort.dir === 'asc' ? 'desc' : 'asc';
+        loadUsers();
+      });
+    });
+  }
+
+  updateCartBadges();
       Utils.toast(currentJualProduct.name + ' masuk Keranjang ' + cartNum, 'success');
       window.closeJualModal();
     });
@@ -1275,6 +1416,7 @@
     loadStats().catch(function(){});
     loadAdminProducts().catch(function(){});
     loadProductsForSale().catch(function(){});
+    loadPreOrders().catch(function(){});
     AutoRefresh.start(function() {
       loadStats();
       loadProductsForSale();

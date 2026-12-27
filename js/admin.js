@@ -933,54 +933,119 @@
       return;
     }
     const sales = res.sales || [];
-    let totalQty = 0, totalMoney = 0;
+    let totalQty = 0, totalMoney = 0, totalSupplier = 0;
     const byPay = { Cash: 0, QRIS: 0, Dana: 0, Gopay: 0 };
     const bySalesCash = {};
+    const bySupplier = {};
+
     sales.forEach(function(s) {
       const qty = Number(s.qty) || 0;
       const price = Number(s.price) || 10000;
       const money = qty * price;
+      const supReceive = Number(s.supplier_receive) || (qty * Math.max(0, price - 1000));
       totalQty += qty;
       totalMoney += money;
+      totalSupplier += supReceive;
+
       let pay = 'Cash';
       const m = (s.note || '').match(/pay:([^|]+)/);
       if (m) pay = m[1];
       if (byPay[pay] == null) byPay[pay] = 0;
       byPay[pay] += money;
+
       if (pay === 'Cash') {
         const name = s.admin_name || 'Unknown';
         bySalesCash[name] = (bySalesCash[name] || 0) + money;
       }
+
+      // lookup supplier from adminProducts
+      const prod = adminProducts.find(function(p) { return p.id === s.product_id; });
+      const supName = (prod && prod.supplier_name) || 'Penitip';
+      if (!bySupplier[supName]) bySupplier[supName] = { receive: 0, qty: 0 };
+      bySupplier[supName].receive += supReceive;
+      bySupplier[supName].qty += qty;
     });
 
-    let cashDetail = '';
+    const profit = totalMoney - totalSupplier;
+
+    // Cash detail (collapsible)
+    let cashRows = '';
     const cashNames = Object.keys(bySalesCash);
     if (cashNames.length) {
-      cashDetail = '<div class="report-section"><h4>Cash dipegang oleh</h4><table class="report-table">';
-      cashNames.forEach(function(name) {
-        cashDetail += '<tr><td>' + Utils.escapeHtml(name) + '</td><td style="text-align:right;font-weight:600;">' + Utils.formatRp(bySalesCash[name]) + '</td></tr>';
-      });
-      cashDetail += '</table></div>';
+      cashRows = cashNames.map(function(name) {
+        return '<tr><td>' + Utils.escapeHtml(name) + '</td><td style="text-align:right;font-weight:600;">' + Utils.formatRp(bySalesCash[name]) + '</td></tr>';
+      }).join('');
+    }
+
+    // Supplier detail (collapsible)
+    let supRows = '';
+    const supNames = Object.keys(bySupplier);
+    if (supNames.length) {
+      supRows = supNames.map(function(name) {
+        const d = bySupplier[name];
+        return '<tr><td>' + Utils.escapeHtml(name) + '</td><td style="text-align:center;">' + d.qty + '</td><td style="text-align:right;font-weight:600;">' + Utils.formatRp(d.receive) + '</td></tr>';
+      }).join('');
     }
 
     box.innerHTML =
       '<div class="report-header">' +
-        '<div class="report-total">' +
-          '<div class="report-label">Total Uang Masuk</div>' +
-          '<div class="report-big">' + Utils.formatRp(totalMoney) + '</div>' +
-          '<div class="report-sub">' + totalQty + ' produk terjual</div>' +
-        '</div>' +
+        '<div class="report-label">Total Uang Masuk</div>' +
+        '<div class="report-big">' + Utils.formatRp(totalMoney) + '</div>' +
+        '<div class="report-sub">' + totalQty + ' produk terjual</div>' +
       '</div>' +
-      '<div class="report-section"><h4>Rincian Pembayaran</h4>' +
+
+      '<div class="report-section">' +
+        '<h4>Rincian Pembayaran</h4>' +
         '<table class="report-table">' +
-          '<tr><td>💵 Cash</td><td style="text-align:right;">' + Utils.formatRp(byPay.Cash || 0) + '</td></tr>' +
+          '<tr class="report-clickable" id="cash-toggle"><td>💵 Cash</td><td style="text-align:right;">' + Utils.formatRp(byPay.Cash || 0) + ' <span class="chevron">▸</span></td></tr>' +
+          '<tr id="cash-detail" class="report-detail" style="display:none;"><td colspan="2" style="padding:0 0 0.5rem 1rem;"><table class="report-table" style="background:#fff5f5;">' + cashRows + '</table></td></tr>' +
           '<tr><td>📱 QRIS</td><td style="text-align:right;">' + Utils.formatRp(byPay.QRIS || 0) + '</td></tr>' +
           '<tr><td>💙 Dana</td><td style="text-align:right;">' + Utils.formatRp(byPay.Dana || 0) + '</td></tr>' +
           '<tr><td>💚 Gopay</td><td style="text-align:right;">' + Utils.formatRp(byPay.Gopay || 0) + '</td></tr>' +
         '</table>' +
       '</div>' +
-      cashDetail +
+
+      '<div class="report-section">' +
+        '<h4>Untuk Penitip</h4>' +
+        '<table class="report-table">' +
+          '<tr class="report-clickable" id="sup-toggle"><td>Total disetor ke penitip</td><td style="text-align:right;font-weight:700;">' + Utils.formatRp(totalSupplier) + ' <span class="chevron">▸</span></td></tr>' +
+          '<tr id="sup-detail" class="report-detail" style="display:none;"><td colspan="2" style="padding:0 0 0.5rem 1rem;">' +
+            '<table class="report-table" style="background:#fef2f2;">' +
+              '<tr style="font-size:0.8rem;color:var(--muted);"><td>Penitip</td><td style="text-align:center;">Qty laku</td><td style="text-align:right;">Diterima</td></tr>' +
+              supRows +
+            '</table>' +
+          '</td></tr>' +
+        '</table>' +
+      '</div>' +
+
+      '<div class="report-profit">' +
+        '<div class="report-profit-label">Keuntungan Konsinyasi Toko</div>' +
+        '<div class="report-profit-value">' + Utils.formatRp(profit) + '</div>' +
+      '</div>' +
+
       (sales.length === 0 ? '<p class="hint" style="text-align:center;margin-top:1rem;">Belum ada penjualan pada tanggal ini.</p>' : '');
+
+    // bind collapsibles
+    const cashToggle = Utils.qs('#cash-toggle');
+    const cashDetail = Utils.qs('#cash-detail');
+    if (cashToggle && cashDetail) {
+      cashToggle.addEventListener('click', function() {
+        const open = cashDetail.style.display !== 'none';
+        cashDetail.style.display = open ? 'none' : 'table-row';
+        const chev = cashToggle.querySelector('.chevron');
+        if (chev) chev.textContent = open ? '▸' : '▾';
+      });
+    }
+    const supToggle = Utils.qs('#sup-toggle');
+    const supDetail = Utils.qs('#sup-detail');
+    if (supToggle && supDetail) {
+      supToggle.addEventListener('click', function() {
+        const open = supDetail.style.display !== 'none';
+        supDetail.style.display = open ? 'none' : 'table-row';
+        const chev = supToggle.querySelector('.chevron');
+        if (chev) chev.textContent = open ? '▸' : '▾';
+      });
+    }
 
     const modal = Utils.qs('#modal-report');
     if (modal) modal.classList.add('show');

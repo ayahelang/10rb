@@ -871,12 +871,13 @@ th[data-sort]:hover { background: #ffe4e6; }
 
 /* Laporan harian styling */
 .report-header {
-  background: linear-gradient(135deg, #059669, #047857);
+  background: linear-gradient(135deg, #e11d48, #be123c);
   color: #fff;
   border-radius: 12px;
   padding: 1.25rem 1.5rem;
   margin-bottom: 1rem;
   text-align: center;
+  box-shadow: 0 4px 14px rgba(225,29,72,0.25);
 }
 .report-label { font-size: 0.85rem; opacity: 0.9; }
 .report-big { font-size: 1.8rem; font-weight: 800; margin: 0.25rem 0; }
@@ -886,3 +887,17 @@ th[data-sort]:hover { background: #ffe4e6; }
 .report-table { width: 100%; border-collapse: collapse; }
 .report-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; font-size: 0.95rem; }
 .report-table tr:last-child td { border-bottom: none; }
+.report-clickable { cursor: pointer; }
+.report-clickable:hover { background: #fff5f5; }
+.chevron { font-size: 0.8rem; color: var(--muted); margin-left: 0.25rem; }
+.report-detail td { background: #fff5f5; }
+.report-profit {
+  margin-top: 1rem;
+  background: linear-gradient(135deg, #fef2f2, #fff);
+  border: 2px solid #e11d48;
+  border-radius: 12px;
+  padding: 0.9rem 1.2rem;
+  text-align: center;
+}
+.report-profit-label { font-size: 0.85rem; color: #be123c; font-weight: 600; }
+.report-profit-value { font-size: 1.45rem; font-weight: 800; color: #e11d48; margin-top: 0.15rem; }

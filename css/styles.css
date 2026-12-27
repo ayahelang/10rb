@@ -844,3 +844,27 @@ th[data-sort]:hover { background: #ffe4e6; }
   vertical-align: middle;
 }
 .admin-cart-btn { font-size: 0.8rem; }
+
+/* Admin header: name + carts horizontal */
+.header-user-area {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.admin-carts {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+@media (max-width: 700px) {
+  .header-user-area {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .header .user-line {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}

@@ -424,7 +424,7 @@
       }[p.status] || p.status;
       return `<tr>
         <td><div class="product-cell">
-          <img class="thumb" src="${img}" loading="lazy" onerror="this.src='assets/placeholder.svg'" />
+          <img class="thumb" src="${img}" alt="" loading="lazy" onerror="this.onerror=null;this.src='assets/placeholder.svg'" style="width:48px;height:48px;object-fit:cover;border-radius:8px;background:#fce7f3;" />
           <div><strong>${esc(p.name)}</strong><br><small style="color:var(--muted)">${esc(p.barcode||'')}</small></div>
         </div></td>
         <td>${esc(p.supplier_name)}</td>
@@ -782,8 +782,9 @@
     currentJualProduct = p;
     Utils.qs('#jual-img').src = p.photo_url || 'assets/placeholder.svg';
     Utils.qs('#jual-name').textContent = p.name || '';
+    Utils.qs('#jual-price').textContent = Utils.formatRp(p.price || 10000);
     Utils.qs('#jual-desc').textContent = p.description || '(tidak ada deskripsi)';
-    Utils.qs('#jual-sales').textContent = 'Sales/Admin: ' + (user?.name || user?.username || '-');
+    Utils.qs('#jual-sales').textContent = 'Diinput oleh: ' + (user?.name || user?.username || '-');
     Utils.qs('#jual-qty').value = 1;
     Utils.qs('#jual-cart').value = '1';
     Utils.qs('#jual-pay').value = 'Cash';

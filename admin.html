@@ -13,16 +13,18 @@
   <header class="header">
     <div class="header-inner">
       <div class="logo">Merona <span>10rb</span> Admin</div>
-      <span id="user-name" class="user-line"></span>
-      <nav class="nav" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:nowrap;">
+      <div class="header-user-area" style="display:flex;align-items:center;gap:0.6rem;margin-left:auto;">
+        <span id="user-name" class="user-line"></span>
+        <div class="admin-carts" style="display:flex;gap:0.3rem;align-items:center;">
+          <button type="button" class="btn btn-sm admin-cart-btn" data-cart="1" title="Keranjang 1" style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.4);color:#fff;position:relative;padding:0.25rem 0.5rem;font-size:0.85rem;">🛒1 <span class="cart-count-badge" data-count="1">0</span></button>
+          <button type="button" class="btn btn-sm admin-cart-btn" data-cart="2" title="Keranjang 2" style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.4);color:#fff;position:relative;padding:0.25rem 0.5rem;font-size:0.85rem;">🛒2 <span class="cart-count-badge" data-count="2">0</span></button>
+          <button type="button" class="btn btn-sm admin-cart-btn" data-cart="3" title="Keranjang 3" style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.4);color:#fff;position:relative;padding:0.25rem 0.5rem;font-size:0.85rem;">🛒3 <span class="cart-count-badge" data-count="3">0</span></button>
+        </div>
+      </div>
+      <nav class="nav" style="display:flex;align-items:center;gap:0.4rem;">
         <button type="button" id="btn-refresh" class="btn btn-sm header-icon-btn" title="Refresh" style="background:rgba(255,255,255,0.2);border:none;color:#fff;">↻</button>
         <span id="autorefresh-slot" class="autorefresh-next-logout"></span>
-        <div class="admin-carts" style="display:flex;gap:0.25rem;margin-left:auto;">
-          <button type="button" class="btn btn-sm admin-cart-btn" data-cart="1" title="Keranjang 1" style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;position:relative;padding:0.2rem 0.45rem;">🛒1 <span class="cart-count-badge" data-count="1">0</span></button>
-          <button type="button" class="btn btn-sm admin-cart-btn" data-cart="2" title="Keranjang 2" style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;position:relative;padding:0.2rem 0.45rem;">🛒2 <span class="cart-count-badge" data-count="2">0</span></button>
-          <button type="button" class="btn btn-sm admin-cart-btn" data-cart="3" title="Keranjang 3" style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;position:relative;padding:0.2rem 0.45rem;">🛒3 <span class="cart-count-badge" data-count="3">0</span></button>
-        </div>
-        <button type="button" id="btn-logout" class="btn btn-sm" style="background:#dc2626;border:none;color:#fff;margin-left:0.3rem;">Keluar</button>
+        <button type="button" id="btn-logout" class="btn btn-sm" style="background:#dc2626;border:none;color:#fff;">Keluar</button>
       </nav>
     </div>
   </header>
@@ -38,8 +40,8 @@
       <div class="stat-card"><div class="value" id="st-products">-</div><div class="label">Produk</div></div>
     </div>
 
-    <div style="text-align:right;margin:0.5rem 0 1rem;">
-      <button type="button" class="btn btn-outline btn-sm" id="btn-daily-report">📊 Laporan Harian</button>
+    <div style="text-align:right;margin:0.75rem 0 1rem;">
+      <button type="button" class="btn btn-primary btn-sm" id="btn-daily-report">📊 Laporan Penjualan Harian</button>
     </div>
 
     <div class="tabs" id="main-tabs">
@@ -392,15 +394,16 @@
 
 
   <!-- Modal Input Jual (dari List Produk) -->
-  <div id="modal-jual" class="modal">
-    <div class="modal-content" style="max-width:420px;">
+  <div id="modal-jual" class="modal-backdrop">
+    <div class="modal" style="max-width:440px;">
       <h3 style="margin-top:0;">Input Penjualan</h3>
       <div id="jual-product-info" style="display:flex;gap:0.75rem;margin-bottom:1rem;align-items:flex-start;">
-        <img id="jual-img" style="width:72px;height:72px;object-fit:cover;border-radius:8px;" src="" />
-        <div>
-          <div id="jual-name" style="font-weight:700;"></div>
-          <div id="jual-desc" class="hint" style="margin:0.25rem 0;"></div>
-          <div id="jual-sales" class="hint"></div>
+        <img id="jual-img" style="width:80px;height:80px;object-fit:cover;border-radius:8px;background:#fce7f3;" src="assets/placeholder.svg" />
+        <div style="flex:1;">
+          <div id="jual-name" style="font-weight:700;font-size:1.05rem;"></div>
+          <div id="jual-price" style="font-weight:800;color:var(--primary);margin:0.15rem 0;"></div>
+          <div id="jual-desc" class="hint" style="margin:0.25rem 0;font-size:0.85rem;"></div>
+          <div id="jual-sales" class="hint" style="font-size:0.8rem;"></div>
         </div>
       </div>
       <div class="form-group">
@@ -432,8 +435,8 @@
   </div>
 
   <!-- Modal Isi Keranjang -->
-  <div id="modal-cart" class="modal">
-    <div class="modal-content" style="max-width:520px;">
+  <div id="modal-cart" class="modal-backdrop">
+    <div class="modal" style="max-width:540px;">
       <h3 id="cart-modal-title" style="margin-top:0;">Keranjang 1</h3>
       <div id="cart-items"></div>
       <div style="margin-top:1rem;text-align:right;">
@@ -444,8 +447,8 @@
   </div>
 
   <!-- Modal Laporan Harian -->
-  <div id="modal-report" class="modal">
-    <div class="modal-content" style="max-width:480px;">
+  <div id="modal-report" class="modal-backdrop">
+    <div class="modal" style="max-width:500px;">
       <h3 style="margin-top:0;">Laporan Penjualan Harian</h3>
       <div id="report-content" class="hint">Memuat...</div>
       <div style="text-align:right;margin-top:1rem;">

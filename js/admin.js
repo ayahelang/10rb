@@ -42,17 +42,35 @@
       Utils.qs('#st-profit').textContent = Utils.formatRp(res.stats.tokoProfit || 0);
       Utils.qs('#st-products').textContent = res.stats.products || 0;
     }
-    // Potensi profit: jika semua produk (approved+pending) laku, toko dapat 1000/item
+    // Potensi profit + rincian produk
     try {
       const pr = await Api.products({ all: 'true' });
       if (pr.ok && pr.products) {
         let potential = 0;
+        let approvedVar = 0, approvedQty = 0;
+        let pendingVar = 0, pendingQty = 0;
         pr.products.forEach(p => {
           const qty = Number(p.qty_planned) || Number(p.qty_approved) || 0;
           potential += qty * 1000;
+          if (p.status === 'approved' || p.status === 'partial') {
+            approvedVar++;
+            approvedQty += Number(p.qty_approved) || qty;
+          } else if (p.status === 'pending') {
+            pendingVar++;
+            pendingQty += qty;
+          }
         });
         const el = Utils.qs('#st-potential');
         if (el) el.textContent = Utils.formatRp(potential);
+        const detail = Utils.qs('#st-products-detail');
+        if (detail) {
+          detail.innerHTML =
+            '<div>Disetujui: <strong>' + approvedVar + '</strong> varian · ' + approvedQty + ' qty</div>' +
+            '<div>Menunggu: <strong>' + pendingVar + '</strong> varian · ' + pendingQty + ' qty</div>' +
+            '<div>Total: <strong>' + (approvedVar + pendingVar) + '</strong> varian · ' + (approvedQty + pendingQty) + ' qty</div>';
+        }
+        const main = Utils.qs('#st-products');
+        if (main) main.textContent = (approvedVar + pendingVar);
       }
     } catch (_) {}
   }

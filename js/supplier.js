@@ -128,6 +128,7 @@
     Utils.qsa('[data-print]').forEach(b => b.addEventListener('click', () => printProof(b.dataset.print)));
     Utils.qsa('[data-cost]').forEach(b => b.addEventListener('click', () => editCost(b.dataset.cost)));
     Utils.qsa('[data-del]').forEach(b => b.addEventListener('click', () => delProduct(b.dataset.del)));
+    calcPotential();
   }
 
   async function editCost(id) {
@@ -223,18 +224,20 @@
   }
 
   function calcPotential() {
-    let omzet = 0, cost = 0;
-    myProducts.forEach(p => {
+    let omzet = 0, totalModal = 0;
+    (products || []).forEach(p => {
       const qty = Number(p.qty_planned) || Number(p.qty_approved) || 0;
       const youGet = (Number(p.price) || 10000) - 1000;
       omzet += youGet * qty;
       const c = Number(p.cost_price) || 0;
-      cost += c * qty;
+      totalModal += c * qty;
     });
     const elO = Utils.qs('#st-omzet');
     const elP = Utils.qs('#st-profit-net');
+    const elM = Utils.qs('#st-modal');
     if (elO) elO.textContent = Utils.formatRp(omzet);
-    if (elP) elP.textContent = Utils.formatRp(omzet - cost);
+    if (elP) elP.textContent = Utils.formatRp(omzet - totalModal);
+    if (elM) elM.textContent = Utils.formatRp(totalModal);
   }
   function openEdit(id) {
     const p = id ? products.find(x => x.id === id) : null;

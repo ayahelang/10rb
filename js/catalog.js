@@ -386,7 +386,7 @@
     if (q && pay.qris_url) { q.src = Utils.driveImgUrl(pay.qris_url); q.style.display = 'block'; }
     const dl = Utils.qs('#cart-qris-dl');
     if (dl && pay.qris_url) dl.href = pay.qris_url;
-    Utils.qs('#modal-cart')?.classList.add('open');
+    Utils.qs('#modal-cart')?.classList.add('show');
   });
   Utils.qs('#btn-cart-clear')?.addEventListener('click', () => {
     Cart.clear();
@@ -437,7 +437,7 @@
     if (ok) {
       Cart.clear();
       updateCartBadge();
-      Utils.qs('#modal-cart')?.classList.remove('open');
+      Utils.qs('#modal-cart')?.classList.remove('show');
       Utils.toast(ok + ' pre-order terkirim' + (fail ? ', ' + fail + ' gagal' : ''), fail ? 'error' : 'success');
       cartProofData = null;
       load();

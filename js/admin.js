@@ -541,8 +541,8 @@
       const phone = String(first.buyer_phone || '').replace(/^'/, '');
       const st = first.status || first.payment_status || '';
       const proofUrl = first.payment_proof_url || (first.payment_proof_file_id ? Utils.driveImgUrl(first.payment_proof_file_id, 'w800') : '');
-      const proofBtn = proofUrl
-        ? `<button type="button" class="btn btn-sm btn-outline" data-proof="${Utils.escapeHtml(proofUrl)}" style="margin-top:0.25rem;">👁 Lihat bukti</button>`
+      const proofCell = proofUrl
+        ? `<img src="${Utils.escapeHtml(proofUrl)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;cursor:pointer;" data-proof="${Utils.escapeHtml(proofUrl)}" title="Klik untuk perbesar" onerror="this.style.display='none'" />`
         : '-';
       const productsHtml = orders.map(o => {
         const prod = adminProducts.find(p => p.id === o.product_id);
@@ -560,7 +560,8 @@
         <td>${esc(first.buyer_name)}<br>${Utils.waLink(phone)}</td>
         <td>${productsHtml}</td>
         <td><strong>${totalQty}</strong></td>
-        <td>${Utils.formatRp(totalAmt)}<br><small>${esc(first.payment_method)}</small><br>${proofBtn}</td>
+        <td>${Utils.formatRp(totalAmt)}<br><small>${esc(first.payment_method)}</small></td>
+        <td>${proofCell}</td>
         <td>${esc(st)}</td>
         <td style="white-space:nowrap;">
           ${st !== 'approved' ? `<button type="button" class="btn btn-sm btn-primary" data-po-ok="${ids}">Approve</button>
@@ -796,7 +797,10 @@
   function updateCartBadges() {
     for (let i = 1; i <= 3; i++) {
       const badge = Utils.qs('.cart-count-badge[data-count="' + i + '"]');
-      if (badge) badge.textContent = carts[i].length;
+      if (badge) {
+        const total = carts[i].reduce(function(s, it) { return s + (Number(it.qty) || 0); }, 0);
+        badge.textContent = total;
+      }
     }
   }
 
@@ -909,6 +913,71 @@
         updateCartBadges();
         renderCartItems();
       });
+    });
+  }
+
+
+  function showReceipt() {
+    const buyer = (Utils.qs('#cart-buyer-name') && Utils.qs('#cart-buyer-name').value || '').trim();
+    if (!buyer) { Utils.toast('Isi nama pembeli dulu', 'error'); return; }
+    const items = carts[viewingCart];
+    if (!items.length) { Utils.toast('Keranjang kosong', 'error'); return; }
+    let rows = '';
+    let total = 0;
+    items.forEach(function(it) {
+      const sub = (Number(it.product.price) || 10000) * (Number(it.qty) || 0);
+      total += sub;
+      rows += '<tr><td>' + Utils.escapeHtml(it.product.name) + '</td><td style="text-align:center;">' + it.qty + '</td><td style="text-align:right;">' + Utils.formatRp(sub) + '</td></tr>';
+    });
+    const html = '<div id="receipt-print" style="font-family:monospace;max-width:320px;margin:0 auto;padding:1rem;">' +
+      '<div style="text-align:center;font-weight:700;font-size:1.1rem;">Toko Merona 10rb</div>' +
+      '<div style="text-align:center;font-size:0.85rem;margin-bottom:0.5rem;">' + new Date().toLocaleString('id-ID') + '</div>' +
+      '<div style="border-top:1px dashed #999;margin:0.5rem 0;"></div>' +
+      '<div>Pembeli: <strong>' + Utils.escapeHtml(buyer) + '</strong></div>' +
+      '<div style="border-top:1px dashed #999;margin:0.5rem 0;"></div>' +
+      '<table style="width:100%;font-size:0.9rem;">' + rows + '</table>' +
+      '<div style="border-top:1px dashed #999;margin:0.5rem 0;"></div>' +
+      '<div style="display:flex;justify-content:space-between;font-weight:700;"><span>Total</span><span>' + Utils.formatRp(total) + '</span></div>' +
+      '<div style="text-align:center;margin-top:1rem;font-size:0.8rem;">Terima kasih</div>' +
+      '</div>';
+    const box = Utils.qs('#receipt-content');
+    if (box) box.innerHTML = html;
+    const modal = Utils.qs('#modal-receipt');
+    if (modal) modal.classList.add('show');
+  }
+  window.closeReceipt = function() {
+    const m = Utils.qs('#modal-receipt');
+    if (m) m.classList.remove('show');
+  };
+  window.printReceipt = function() {
+    const content = Utils.qs('#receipt-print');
+    if (!content) return;
+    const w = window.open('', '_blank');
+    w.document.write('<html><head><title>Struk</title></head><body>' + content.outerHTML + '</body></html>');
+    w.document.close();
+    w.print();
+  };
+  window.shareReceiptWA = function() {
+    const buyer = (Utils.qs('#cart-buyer-name') && Utils.qs('#cart-buyer-name').value || '').trim();
+    const items = carts[viewingCart];
+    let text = 'Struk Toko Merona 10rb\nPembeli: ' + buyer + '\n';
+    let total = 0;
+    items.forEach(function(it) {
+      const sub = (Number(it.product.price) || 10000) * (Number(it.qty) || 0);
+      total += sub;
+      text += it.product.name + ' x' + it.qty + ' = ' + Utils.formatRp(sub) + '\n';
+    });
+    text += 'Total: ' + Utils.formatRp(total);
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  };
+
+  const btnPrint = Utils.qs('#btn-print-receipt');
+  if (btnPrint) btnPrint.addEventListener('click', showReceipt);
+  const buyerInput = Utils.qs('#cart-buyer-name');
+  if (buyerInput) {
+    buyerInput.addEventListener('input', function() {
+      const btn = Utils.qs('#btn-print-receipt');
+      if (btn) btn.style.display = this.value.trim() ? 'inline-block' : 'none';
     });
   }
 

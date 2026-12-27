@@ -191,11 +191,12 @@
               <th>Produk</th>
               <th>Qty</th>
               <th>Bayar</th>
+              <th>Bukti</th>
               <th>Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
-          <tbody id="preorder-tbody"><tr><td colspan="7">Memuat...</td></tr></tbody>
+          <tbody id="preorder-tbody"><tr><td colspan="8">Memuat...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -443,7 +444,8 @@
         <label style="font-size:0.9rem;">Nama Pembeli (opsional, untuk struk)</label>
         <input type="text" id="cart-buyer-name" class="form-control" placeholder="Kosongkan jika tidak perlu" />
       </div>
-      <div style="margin-top:1rem;text-align:right;">
+      <div style="margin-top:1rem;text-align:right;display:flex;gap:0.5rem;justify-content:flex-end;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" id="btn-print-receipt" style="display:none;">🖨 Cetak Struk</button>
         <button type="button" class="btn btn-outline" onclick="closeCartModal()">Tutup</button>
         <button type="button" class="btn btn-primary" id="btn-complete-sale">Selesaikan Penjualan</button>
       </div>
@@ -474,6 +476,19 @@
       <div style="margin-top:1rem;">
         <a id="proof-link" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Buka di tab baru</a>
         <button type="button" class="btn btn-outline btn-sm" onclick="closeProofModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Struk -->
+  <div id="modal-receipt" class="modal-backdrop">
+    <div class="modal" style="max-width:360px;">
+      <h3 style="margin-top:0;">Struk Penjualan</h3>
+      <div id="receipt-content"></div>
+      <div style="display:flex;gap:0.5rem;margin-top:1rem;flex-wrap:wrap;justify-content:center;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="printReceipt()">🖨 Cetak / PDF</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="shareReceiptWA()">📱 Share WA</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeReceipt()">Tutup</button>
       </div>
     </div>
   </div>

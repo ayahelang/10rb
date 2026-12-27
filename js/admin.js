@@ -50,15 +50,17 @@
         let approvedVar = 0, approvedQty = 0;
         let pendingVar = 0, pendingQty = 0;
         pr.products.forEach(p => {
-          const qty = Number(p.qty_planned) || Number(p.qty_approved) || 0;
-          potential += qty * 1000;
+          let qty = 0;
           if (p.status === 'approved' || p.status === 'partial') {
+            qty = Number(p.qty_approved) || Number(p.qty_planned) || 0;
             approvedVar++;
-            approvedQty += Number(p.qty_approved) || qty;
+            approvedQty += qty;
           } else if (p.status === 'pending') {
+            qty = Number(p.qty_planned) || 0;
             pendingVar++;
             pendingQty += qty;
           }
+          potential += qty * 1000;
         });
         const el = Utils.qs('#st-potential');
         if (el) el.textContent = Utils.formatRp(potential);

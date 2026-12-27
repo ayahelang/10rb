@@ -225,7 +225,7 @@
 
   function calcPotential() {
     let omzet = 0, totalModal = 0;
-    let approvedQty = 0, pendingQty = 0;
+    let approvedQty = 0, pendingQty = 0, approvedVar = 0, pendingVar = 0;
     (products || []).forEach(p => {
       const qty = Number(p.qty_planned) || Number(p.qty_approved) || 0;
       // Potongan konsinyasi tetap 1000, meski harga diturunkan
@@ -233,18 +233,32 @@
       omzet += youGet * qty;
       const c = Number(p.cost_price) || 0;
       totalModal += c * qty;
-      if (p.status === 'approved' || p.status === 'partial') approvedQty += qty;
-      else if (p.status === 'pending') pendingQty += qty;
+      if (p.status === 'approved' || p.status === 'partial') { approvedQty += qty; approvedVar++; }
+      else if (p.status === 'pending') { pendingQty += qty; pendingVar++; }
     });
-    const elO = Utils.qs('#st-omzet');
     const elP = Utils.qs('#st-profit-net');
-    const elM = Utils.qs('#st-modal');
-    const elQ = Utils.qs('#st-qty-detail');
-    if (elO) elO.textContent = Utils.formatRp(omzet);
-    if (elP) elP.textContent = Utils.formatRp(omzet - totalModal);
-    if (elM) elM.textContent = Utils.formatRp(totalModal);
-    if (elQ) {
-      elQ.innerHTML = 'Disetujui: <strong>' + approvedQty + '</strong> · Menunggu: <strong>' + pendingQty + '</strong> · Total: <strong>' + (approvedQty + pendingQty) + '</strong> qty';
+    const detail = Utils.qs('#st-profit-detail');
+    const profit = omzet - totalModal;
+    if (elP) elP.textContent = Utils.formatRp(profit);
+    if (detail) {
+      const totalQty = approvedQty + pendingQty;
+      const totalVar = (products || []).length;
+      detail.innerHTML =
+        '<div style="margin-bottom:0.4rem;">Disetujui: <strong>' + approvedVar + '</strong> varian · ' + approvedQty + ' qty</div>' +
+        '<div>Menunggu: <strong>' + pendingVar + '</strong> varian · ' + pendingQty + ' qty</div>' +
+        '<div style="margin:0.3rem 0;font-weight:700;color:var(--primary);">Total: ' + (approvedVar+pendingVar) + ' varian · ' + totalQty + ' qty</div>' +
+        '<div><strong>Potensi Omzet:</strong> ' + Utils.formatRp(omzet) + '</div>' +
+        '<div><strong>Total Modal:</strong> ' + Utils.formatRp(totalModal) + '</div>' +
+        '<div style="margin-top:0.35rem;font-size:0.95rem;font-weight:700;color:var(--success);">Profit: ' + Utils.formatRp(profit) + '</div>';
+    }
+    // toggle
+    const box = Utils.qs('#st-profit-box');
+    if (box && !box._bound) {
+      box._bound = true;
+      box.addEventListener('click', function() {
+        const d = Utils.qs('#st-profit-detail');
+        if (d) d.style.display = d.style.display === 'none' ? 'block' : 'none';
+      });
     }
   }
   function openEdit(id) {

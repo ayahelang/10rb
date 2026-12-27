@@ -42,6 +42,19 @@
       Utils.qs('#st-profit').textContent = Utils.formatRp(res.stats.tokoProfit || 0);
       Utils.qs('#st-products').textContent = res.stats.products || 0;
     }
+    // Potensi profit: jika semua produk (approved+pending) laku, toko dapat 1000/item
+    try {
+      const pr = await Api.products({ all: 'true' });
+      if (pr.ok && pr.products) {
+        let potential = 0;
+        pr.products.forEach(p => {
+          const qty = Number(p.qty_planned) || Number(p.qty_approved) || 0;
+          potential += qty * 1000;
+        });
+        const el = Utils.qs('#st-potential');
+        if (el) el.textContent = Utils.formatRp(potential);
+      }
+    } catch (_) {}
   }
 
   async function loadProductsForSale() {
@@ -169,6 +182,7 @@
       const n = Utils.qsa('.ap-check:checked').length;
       const el = Utils.qs('#ap-selected-count'); if (el) el.textContent = n + ' dipilih';
       const btn = Utils.qs('#btn-ap-delete'); if (btn) btn.disabled = n === 0;
+      const bulk = Utils.qs('#btn-ap-bulk'); if (bulk) bulk.disabled = n === 0;
     }
     Utils.qsa('.ap-check').forEach(cb => cb.addEventListener('change', updateApSel));
     const ca = Utils.qs('#ap-check-all');
@@ -179,6 +193,21 @@
   // Approval bulk delete (only pending, does not affect List Produk)
   if (!window._apDelBound) {
     window._apDelBound = true;
+    Utils.qs('#btn-ap-bulk')?.addEventListener('click', async function() {
+      const checks = Utils.qsa('.ap-check:checked');
+      if (!checks.length) return;
+      if (!confirm('Approve ' + checks.length + ' produk dengan qty sesuai rencana penitip?')) return;
+      let ok = 0;
+      for (const cb of checks) {
+        const row = cb.closest('tr');
+        const qty = Number(row && row.querySelector('td:nth-child(4)') && row.querySelector('td:nth-child(4)').textContent) || 0;
+        const r = await Api.approveProduct({ id: cb.dataset.id, qty_approved: qty, status: 'approved' });
+        if (r && r.ok) ok++;
+      }
+      Utils.toast(ok + ' di-approve', 'success');
+      loadPending();
+      loadAdminProducts();
+    });
     Utils.qs('#btn-ap-delete')?.addEventListener('click', async function() {
       const checks = Utils.qsa('.ap-check:checked');
       if (!checks.length) return;

@@ -111,7 +111,9 @@
         <td>${Utils.formatRp(p.price)}<br><small style="color:var(--muted)">Anda ${Utils.formatRp(youGet)}</small></td>
         <td>${statusBadge}</td>
         <td class="no-print" style="white-space:nowrap;">
-          <button type="button" class="btn btn-sm btn-outline" data-edit="${p.id}">Edit</button>
+          ${(remain <= 2 && (p.status === 'approved' || p.status === 'partial'))
+            ? `<button type="button" class="btn btn-sm btn-primary" data-restock="${p.id}">Restock</button>`
+            : `<button type="button" class="btn btn-sm btn-outline" data-edit="${p.id}">Edit</button>`}
           <button type="button" class="btn btn-sm btn-outline" data-cost="${p.id}">Modal</button>
           ${canDrop ? `<button type="button" class="btn btn-sm btn-outline" data-drop="${p.id}">Turun Harga</button>` : ''}
           ${canPrint ? `<button type="button" class="btn btn-sm btn-primary" data-print="${p.id}">Cetak</button>` : ''}
@@ -121,6 +123,7 @@
     }).join('');
 
     Utils.qsa('[data-edit]').forEach(b => b.addEventListener('click', () => openEdit(b.dataset.edit)));
+    Utils.qsa('[data-restock]').forEach(b => b.addEventListener('click', () => openRestock(b.dataset.restock)));
     Utils.qsa('[data-drop]').forEach(b => b.addEventListener('click', () => openPriceDrop(b.dataset.drop)));
     Utils.qsa('[data-print]').forEach(b => b.addEventListener('click', () => printProof(b.dataset.print)));
     Utils.qsa('[data-cost]').forEach(b => b.addEventListener('click', () => editCost(b.dataset.cost)));
@@ -201,6 +204,38 @@
   // Create / Edit product
   Utils.qs('#btn-new-product')?.addEventListener('click', () => openEdit(null));
 
+
+  function openRestock(id) {
+    const p = filteredProducts.find(x => x.id === id) || myProducts.find(x => x.id === id);
+    if (!p) return;
+    // Open form as new product (clear id so it creates new)
+    Utils.qs('#p-id').value = '';
+    Utils.qs('#p-name').value = p.name || '';
+    Utils.qs('#p-desc').value = p.description || '';
+    Utils.qs('#p-qty').value = p.qty_planned || 1;
+    Utils.qs('#p-price').value = p.price || 10000;
+    Utils.qs('#p-date').value = Utils.today();
+    Utils.qs('#p-cost').value = p.cost_price || '';
+    const title = Utils.qs('#product-form-title');
+    if (title) title.textContent = 'Restock: ' + (p.name || '');
+    Utils.qs('#modal-product').classList.add('show');
+    Utils.toast('Form restock. Simpan akan membuat produk baru.', 'info', 2000);
+  }
+
+  function calcPotential() {
+    let omzet = 0, cost = 0;
+    myProducts.forEach(p => {
+      const qty = Number(p.qty_planned) || Number(p.qty_approved) || 0;
+      const youGet = (Number(p.price) || 10000) - 1000;
+      omzet += youGet * qty;
+      const c = Number(p.cost_price) || 0;
+      cost += c * qty;
+    });
+    const elO = Utils.qs('#st-omzet');
+    const elP = Utils.qs('#st-profit-net');
+    if (elO) elO.textContent = Utils.formatRp(omzet);
+    if (elP) elP.textContent = Utils.formatRp(omzet - cost);
+  }
   function openEdit(id) {
     const p = id ? products.find(x => x.id === id) : null;
     Utils.qs('#product-modal-title').textContent = p ? 'Edit Produk' : 'Ajukan Produk Baru';

@@ -37,6 +37,7 @@
     <div class="stats-row" id="stats-row">
       <div class="stat-card"><div class="value" id="st-sold">-</div><div class="label">Total Terjual</div></div>
       <div class="stat-card"><div class="value" id="st-profit">-</div><div class="label">Profit Toko</div></div>
+      <div class="stat-card"><div class="value" id="st-potential">-</div><div class="label">Potensi Profit (semua laku)</div></div>
       <div class="stat-card"><div class="value" id="st-products">-</div><div class="label">Produk</div></div>
     </div>
 
@@ -90,6 +91,7 @@
     <div id="tab-approve" style="display:none;">
       <div style="margin-bottom:0.75rem;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
         <button type="button" class="btn btn-outline btn-sm" id="btn-ap-select-all">Pilih semua</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ap-bulk" disabled>Approve Terpilih (qty = rencana)</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-ap-delete" disabled style="color:var(--danger);">Hapus terpilih</button>
         <span class="hint" id="ap-selected-count">0 dipilih</span>
         <span class="hint" style="margin-left:auto;">Hanya menampilkan yang menunggu approval. Setelah disetujui, pindah ke List Produk.</span>

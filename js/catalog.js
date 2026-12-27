@@ -59,31 +59,38 @@
     const remaining = list.length - show.length;
 
     elCatalog.innerHTML = show.map(p => {
+      const isPending = p.status === 'pending';
       const remainingStock = p.remaining != null ? p.remaining : ((Number(p.qty_approved)||0) - (Number(p.qty_sold)||0));
       const price = Number(p.price) || 10000;
       const orig = Number(p.original_price) || price;
       const dropped = price < orig;
-      const soldOut = remainingStock <= 0;
-      // Thumbnail lebih ringan: w400 cukup untuk card
+      const soldOut = !isPending && remainingStock <= 0;
+      // check if this is a restock (newer product with same name+supplier that still has older stock)
+      const isNew = !isPending && products.some(other =>
+        other.id !== p.id && other.name === p.name && other.supplier_id === p.supplier_id &&
+        (other.remaining || 0) > 0 && String(other.created_at||'') < String(p.created_at||'')
+      );
       const img = Utils.driveImgUrl(p.photo_url || p.photo_file_id, 'w400');
       const badges = [
         dropped ? '<span class="badge badge-danger">Turun Harga</span>' : '',
-        soldOut ? '<span class="badge badge-soldout">Habis</span>' : ''
+        soldOut ? '<span class="badge badge-soldout">Habis</span>' : '',
+        isPending ? '<span class="badge badge-warning">Menunggu</span>' : ''
       ].filter(Boolean).join(' ');
       return `
         <article class="card product-card">
           <div class="card-img-wrap">
+            ${isNew ? '<span class="badge-new">NEW</span>' : ''}
             <img class="card-img" src="${img}" alt="${Utils.escapeHtml(p.name)}" loading="lazy"
               onerror="this.onerror=null;this.src='assets/placeholder.svg'" />
-            ${soldOut ? '' : `<button type="button" class="btn btn-outline btn-sm cart-overlay" data-cart="${p.id}" title="Tambah ke keranjang">🛒</button>`}
+            ${soldOut || isPending ? '' : `<button type="button" class="btn btn-outline btn-sm cart-overlay" data-cart="${p.id}" title="Tambah ke keranjang">🛒</button>`}
           </div>
           <div class="card-body">
             <div class="card-title-row">
               <div class="card-title">${Utils.escapeHtml(p.name)}</div>
-              <button type="button" class="btn-icon" data-info="${p.id}" title="Info detail">ℹ</button>
+              <button type="button" class="btn-icon ${isPending ? 'btn-icon-warning' : ''}" data-info="${p.id}" title="Info detail">ℹ</button>
             </div>
             <div class="card-meta">
-              ${Utils.escapeHtml(p.supplier_name || 'Penitip')} · Sisa ${Math.max(0, remainingStock)}
+              ${Utils.escapeHtml(p.supplier_name || 'Penitip')} · Sisa ${isPending ? (p.qty_planned||0) : Math.max(0, remainingStock)}
               ${badges}
             </div>
             <div class="price-row">
@@ -92,9 +99,11 @@
                 ${dropped ? `<small style="text-decoration:line-through;color:var(--muted);margin-left:0.35rem;">${Utils.formatRp(orig)}</small>` : ''}
               </div>
               <div>
-                ${soldOut
-                  ? '<button type="button" class="btn btn-sm" disabled style="opacity:0.6;">Habis</button>'
-                  : `<button type="button" class="btn btn-primary btn-sm" data-id="${p.id}">Pre-Order</button>`}
+                ${isPending
+                  ? '<button type="button" class="btn btn-sm" disabled style="opacity:0.5;background:#e5e7eb;color:#6b7280;">Pre-Order</button>'
+                  : soldOut
+                    ? '<button type="button" class="btn btn-sm" disabled style="opacity:0.6;">Habis</button>'
+                    : `<button type="button" class="btn btn-primary btn-sm" data-id="${p.id}">Pre-Order</button>`}
               </div>
             </div>
           </div>
@@ -195,7 +204,7 @@
     Utils.qs('#info-body').innerHTML = `
       <p><strong>Penitip:</strong> ${Utils.escapeHtml(p.supplier_name || '-')}</p>
       <p><strong>Deskripsi:</strong> ${Utils.escapeHtml(p.description || 'Tidak ada deskripsi')}</p>
-      <p><strong>Stok awal (disetujui):</strong> ${approved} kemasan</p>
+      <p><strong>Stok awal (disetujui):</strong> ${approved} kemasan ${p.status === 'pending' ? '<span class="badge badge-warning">BELUM DI-APPROVE</span>' : ''}</p>
       <p><strong>Sudah laku (hingga kini):</strong> ${sold} kemasan</p>
       <p><strong>Sisa:</strong> ${Math.max(0, remaining)} kemasan</p>
       <p><strong>Tanggal pasar:</strong> ${Utils.formatDate(p.sale_date)}</p>

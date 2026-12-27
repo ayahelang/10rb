@@ -406,8 +406,8 @@ function handleProducts(body, user) {
     // Sales can see approved for input
     if (canSell(user) && wantAll && (p.status === 'approved' || p.status === 'partial')) return true;
 
-    // Public / catalog: approved or partial (include sold-out so user sees "habis")
-    if (p.status !== 'approved' && p.status !== 'partial') return false;
+    // Public / catalog: approved, partial, or pending (pending shown greyed)
+    if (p.status !== 'approved' && p.status !== 'partial' && p.status !== 'pending') return false;
     return true;
   });
 

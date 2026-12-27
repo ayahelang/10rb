@@ -448,11 +448,28 @@
 
   <!-- Modal Laporan Harian -->
   <div id="modal-report" class="modal-backdrop">
-    <div class="modal" style="max-width:500px;">
+    <div class="modal" style="max-width:520px;">
       <h3 style="margin-top:0;">Laporan Penjualan Harian</h3>
-      <div id="report-content" class="hint">Memuat...</div>
+      <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:1rem;">
+        <label style="font-size:0.9rem;white-space:nowrap;">Tanggal:</label>
+        <input type="date" id="report-date" class="form-control" style="flex:1;" />
+        <button type="button" class="btn btn-outline btn-sm" id="btn-report-load">Muat</button>
+      </div>
+      <div id="report-content">Memuat...</div>
       <div style="text-align:right;margin-top:1rem;">
         <button type="button" class="btn btn-outline" onclick="closeReportModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Lihat Bukti Transfer -->
+  <div id="modal-proof" class="modal-backdrop">
+    <div class="modal" style="max-width:480px;text-align:center;">
+      <h3 style="margin-top:0;">Bukti Transfer</h3>
+      <img id="proof-img" src="" alt="Bukti transfer" style="max-width:100%;max-height:60vh;border-radius:8px;background:#f3f4f6;" />
+      <div style="margin-top:1rem;">
+        <a id="proof-link" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Buka di tab baru</a>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeProofModal()">Tutup</button>
       </div>
     </div>
   </div>

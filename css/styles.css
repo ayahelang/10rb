@@ -868,3 +868,21 @@ th[data-sort]:hover { background: #ffe4e6; }
     grid-row: auto;
   }
 }
+
+/* Laporan harian styling */
+.report-header {
+  background: linear-gradient(135deg, #059669, #047857);
+  color: #fff;
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1rem;
+  text-align: center;
+}
+.report-label { font-size: 0.85rem; opacity: 0.9; }
+.report-big { font-size: 1.8rem; font-weight: 800; margin: 0.25rem 0; }
+.report-sub { font-size: 0.9rem; opacity: 0.85; }
+.report-section { margin: 1rem 0; }
+.report-section h4 { margin: 0 0 0.5rem; font-size: 0.95rem; color: var(--primary); }
+.report-table { width: 100%; border-collapse: collapse; }
+.report-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; font-size: 0.95rem; }
+.report-table tr:last-child td { border-bottom: none; }

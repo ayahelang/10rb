@@ -529,8 +529,9 @@
     tbody.innerHTML = list.map(o => {
       const phone = String(o.buyer_phone || '').replace(/^'/, '');
       const st = o.status || o.payment_status || '';
-      const proof = o.payment_proof_url
-        ? `<a href="${Utils.driveImgUrl(o.payment_proof_url || o.payment_proof_file_id, 'w800')}" target="_blank" rel="noopener">Lihat bukti</a>`
+      const proofUrl = o.payment_proof_url || (o.payment_proof_file_id ? Utils.driveImgUrl(o.payment_proof_file_id, 'w800') : '');
+      const proof = proofUrl
+        ? `<button type="button" class="btn btn-sm btn-outline" data-proof="${Utils.escapeHtml(proofUrl)}" style="margin-top:0.25rem;">👁 Lihat bukti</button>`
         : '-';
       return `<tr>
         <td>${Utils.formatDate(o.created_at)} ${Utils.formatTime(o.created_at)}</td>
@@ -557,7 +558,20 @@
         loadPreOrders();
       }
     }));
+    Utils.qsa('[data-proof]').forEach(b => b.addEventListener('click', () => {
+      const url = b.dataset.proof;
+      const img = Utils.qs('#proof-img');
+      const link = Utils.qs('#proof-link');
+      if (img) img.src = url;
+      if (link) link.href = url;
+      const modal = Utils.qs('#modal-proof');
+      if (modal) modal.classList.add('show');
+    }));
   }
+  window.closeProofModal = function() {
+    const m = Utils.qs('#modal-proof');
+    if (m) m.classList.remove('show');
+  };
 
   /* loadStoreForm replaced below */
 
@@ -745,119 +759,124 @@
     location.href = 'login.html';
   });
 
-  (async () => {
-    // Auth first → show shell immediately, then load data in background
-    if (!(await ensureAuth())) return;
-    const slot = Utils.qs('#autorefresh-slot');
-    if (slot) AutoRefresh.mountSelect(slot);
-    // progressive: stats + sale list without blocking UI
-    loadStats().catch(() => {});
-    loadAdminProducts().catch(() => {});
-    loadProductsForSale().catch(() => {});
-    AutoRefresh.start(() => {
-      loadStats();
-      loadProductsForSale();
-      const active = Utils.qs('.tab.active')?.dataset.tab;
-      if (active === 'approve') loadPending();
-      if (active === 'products') loadAdminProducts();
-      if (active === 'preorders') loadPreOrders();
-      if (active === 'notif') loadNotif();
-    });
 
   /* ========== MULTI KERANJANG ADMIN ========== */
-  const carts = { 1: [], 2: [], 3: [] }; // {product, qty, pay}
+  const carts = { 1: [], 2: [], 3: [] };
   let currentJualProduct = null;
   let viewingCart = 1;
 
   function updateCartBadges() {
     for (let i = 1; i <= 3; i++) {
-      const badge = Utils.qs(`.cart-count-badge[data-count="${i}"]`);
+      const badge = Utils.qs('.cart-count-badge[data-count="' + i + '"]');
       if (badge) badge.textContent = carts[i].length;
     }
   }
 
   function openJual(id) {
     const p = adminProducts.find(x => x.id === id) || allProducts.find(x => x.id === id);
-    if (!p) return;
+    if (!p) { Utils.toast('Produk tidak ditemukan', 'error'); return; }
     currentJualProduct = p;
-    Utils.qs('#jual-img').src = p.photo_url || 'assets/placeholder.svg';
-    Utils.qs('#jual-name').textContent = p.name || '';
-    Utils.qs('#jual-price').textContent = Utils.formatRp(p.price || 10000);
-    Utils.qs('#jual-desc').textContent = p.description || '(tidak ada deskripsi)';
-    Utils.qs('#jual-sales').textContent = 'Diinput oleh: ' + (user?.name || user?.username || '-');
-    Utils.qs('#jual-qty').value = 1;
-    Utils.qs('#jual-cart').value = '1';
-    Utils.qs('#jual-pay').value = 'Cash';
-    Utils.qs('#modal-jual').classList.add('show');
+    const imgEl = Utils.qs('#jual-img');
+    if (imgEl) imgEl.src = p.photo_url || 'assets/placeholder.svg';
+    const nameEl = Utils.qs('#jual-name');
+    if (nameEl) nameEl.textContent = p.name || '';
+    const priceEl = Utils.qs('#jual-price');
+    if (priceEl) priceEl.textContent = Utils.formatRp(p.price || 10000);
+    const descEl = Utils.qs('#jual-desc');
+    if (descEl) descEl.textContent = p.description || '(tidak ada deskripsi)';
+    const salesEl = Utils.qs('#jual-sales');
+    if (salesEl) salesEl.textContent = 'Diinput oleh: ' + ((user && (user.name || user.username)) || '-');
+    const qtyEl = Utils.qs('#jual-qty');
+    if (qtyEl) qtyEl.value = 1;
+    const cartEl = Utils.qs('#jual-cart');
+    if (cartEl) cartEl.value = '1';
+    const payEl = Utils.qs('#jual-pay');
+    if (payEl) payEl.value = 'Cash';
+    const modal = Utils.qs('#modal-jual');
+    if (modal) modal.classList.add('show');
   }
-  window.closeJualModal = () => Utils.qs('#modal-jual').classList.remove('show');
+  window.closeJualModal = function() {
+    const m = Utils.qs('#modal-jual');
+    if (m) m.classList.remove('show');
+  };
 
-  Utils.qs('#btn-add-to-cart')?.addEventListener('click', () => {
-    if (!currentJualProduct) return;
-    const qty = Math.max(1, Number(Utils.qs('#jual-qty').value) || 1);
-    const cartNum = Number(Utils.qs('#jual-cart').value) || 1;
-    const pay = Utils.qs('#jual-pay').value || 'Cash';
-    const remain = currentJualProduct.remaining != null ? currentJualProduct.remaining : 999;
-    const already = carts[cartNum].reduce((s, it) => s + (it.product.id === currentJualProduct.id ? it.qty : 0), 0);
-    if (already + qty > remain) {
-      Utils.toast('Stok tidak cukup. Sisa ' + remain, 'error');
-      return;
-    }
-    carts[cartNum].push({ product: currentJualProduct, qty, pay });
-    updateCartBadges();
-    Utils.toast(currentJualProduct.name + ' masuk Keranjang ' + cartNum, 'success');
-    closeJualModal();
-  });
+  const btnAdd = Utils.qs('#btn-add-to-cart');
+  if (btnAdd) {
+    btnAdd.addEventListener('click', function() {
+      if (!currentJualProduct) return;
+      const qty = Math.max(1, Number(Utils.qs('#jual-qty').value) || 1);
+      const cartNum = Number(Utils.qs('#jual-cart').value) || 1;
+      const pay = Utils.qs('#jual-pay').value || 'Cash';
+      const remain = currentJualProduct.remaining != null ? Number(currentJualProduct.remaining) : 999;
+      const already = carts[cartNum].reduce(function(s, it) {
+        return s + (it.product.id === currentJualProduct.id ? it.qty : 0);
+      }, 0);
+      if (already + qty > remain) {
+        Utils.toast('Stok tidak cukup. Sisa ' + remain, 'error');
+        return;
+      }
+      carts[cartNum].push({ product: currentJualProduct, qty: qty, pay: pay });
+      updateCartBadges();
+      Utils.toast(currentJualProduct.name + ' masuk Keranjang ' + cartNum, 'success');
+      window.closeJualModal();
+    });
+  }
 
   function openCart(num) {
     viewingCart = num;
-    Utils.qs('#cart-modal-title').textContent = 'Keranjang ' + num;
+    const title = Utils.qs('#cart-modal-title');
+    if (title) title.textContent = 'Keranjang ' + num;
     renderCartItems();
-    Utils.qs('#modal-cart').classList.add('show');
+    const modal = Utils.qs('#modal-cart');
+    if (modal) modal.classList.add('show');
   }
-  window.closeCartModal = () => Utils.qs('#modal-cart').classList.remove('show');
+  window.closeCartModal = function() {
+    const m = Utils.qs('#modal-cart');
+    if (m) m.classList.remove('show');
+  };
 
   function renderCartItems() {
     const items = carts[viewingCart];
     const box = Utils.qs('#cart-items');
+    if (!box) return;
     if (!items.length) {
       box.innerHTML = '<p class="hint" style="text-align:center;">Keranjang kosong</p>';
       return;
     }
-    box.innerHTML = items.map((it, idx) => `
-      <div class="cart-item-row" data-idx="${idx}" style="display:flex;gap:0.6rem;align-items:center;padding:0.5rem 0;border-bottom:1px solid #eee;">
-        <img src="${it.product.photo_url || 'assets/placeholder.svg'}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;" />
-        <div style="flex:1;">
-          <div style="font-weight:600;">${Utils.escapeHtml(it.product.name)}</div>
-          <div class="hint">${Utils.formatRp(it.product.price || 10000)}</div>
-          <div style="display:flex;gap:0.4rem;margin-top:0.3rem;align-items:center;flex-wrap:wrap;">
-            <input type="number" min="1" value="${it.qty}" data-cqty="${idx}" class="form-control" style="width:4.2rem;padding:0.2rem 0.3rem;" />
-            <select data-cpay="${idx}" class="form-control" style="width:auto;padding:0.2rem 0.3rem;">
-              <option value="Cash" ${it.pay==='Cash'?'selected':''}>Cash</option>
-              <option value="QRIS" ${it.pay==='QRIS'?'selected':''}>QRIS</option>
-              <option value="Dana" ${it.pay==='Dana'?'selected':''}>Dana</option>
-              <option value="Gopay" ${it.pay==='Gopay'?'selected':''}>Gopay</option>
-            </select>
-          </div>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline" data-cdel="${idx}" style="color:var(--danger);">Hapus</button>
-      </div>
-    `).join('');
-    // bind qty/pay/delete
-    Utils.qsa('[data-cqty]').forEach(inp => {
-      inp.addEventListener('change', () => {
+    box.innerHTML = items.map(function(it, idx) {
+      return '<div style="display:flex;gap:0.6rem;align-items:center;padding:0.5rem 0;border-bottom:1px solid #eee;">' +
+        '<img src="' + (it.product.photo_url || 'assets/placeholder.svg') + '" style="width:48px;height:48px;object-fit:cover;border-radius:6px;" />' +
+        '<div style="flex:1;">' +
+          '<div style="font-weight:600;">' + Utils.escapeHtml(it.product.name) + '</div>' +
+          '<div class="hint">' + Utils.formatRp(it.product.price || 10000) + '</div>' +
+          '<div style="display:flex;gap:0.4rem;margin-top:0.3rem;align-items:center;flex-wrap:wrap;">' +
+            '<input type="number" min="1" value="' + it.qty + '" data-cqty="' + idx + '" class="form-control" style="width:4.2rem;padding:0.2rem 0.3rem;" />' +
+            '<select data-cpay="' + idx + '" class="form-control" style="width:auto;padding:0.2rem 0.3rem;">' +
+              '<option value="Cash"' + (it.pay==='Cash'?' selected':'') + '>Cash</option>' +
+              '<option value="QRIS"' + (it.pay==='QRIS'?' selected':'') + '>QRIS</option>' +
+              '<option value="Dana"' + (it.pay==='Dana'?' selected':'') + '>Dana</option>' +
+              '<option value="Gopay"' + (it.pay==='Gopay'?' selected':'') + '>Gopay</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-sm btn-outline" data-cdel="' + idx + '" style="color:var(--danger);">Hapus</button>' +
+      '</div>';
+    }).join('');
+
+    Utils.qsa('[data-cqty]').forEach(function(inp) {
+      inp.addEventListener('change', function() {
         const idx = Number(inp.dataset.cqty);
         carts[viewingCart][idx].qty = Math.max(1, Number(inp.value) || 1);
       });
     });
-    Utils.qsa('[data-cpay]').forEach(sel => {
-      sel.addEventListener('change', () => {
+    Utils.qsa('[data-cpay]').forEach(function(sel) {
+      sel.addEventListener('change', function() {
         const idx = Number(sel.dataset.cpay);
         carts[viewingCart][idx].pay = sel.value;
       });
     });
-    Utils.qsa('[data-cdel]').forEach(btn => {
-      btn.addEventListener('click', () => {
+    Utils.qsa('[data-cdel]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
         carts[viewingCart].splice(Number(btn.dataset.cdel), 1);
         updateCartBadges();
         renderCartItems();
@@ -865,39 +884,51 @@
     });
   }
 
-  Utils.qs('#btn-complete-sale')?.addEventListener('click', async () => {
-    const items = carts[viewingCart];
-    if (!items.length) return;
-    if (!confirm('Selesaikan penjualan untuk Keranjang ' + viewingCart + '? Stok akan berkurang.')) return;
-    let okCount = 0;
-    for (const it of items) {
-      const note = `pay:${it.pay}|cart:${viewingCart}`;
-      const res = await Api.sale({ product_id: it.product.id, qty: it.qty, note });
-      if (res && res.ok) okCount++;
-      else Utils.toast(res?.error || 'Gagal catat ' + it.product.name, 'error');
-    }
-    if (okCount) {
-      carts[viewingCart] = [];
-      updateCartBadges();
-      closeCartModal();
-      Utils.toast(okCount + ' item terjual', 'success');
-      loadAdminProducts();
-      loadStats();
-    }
-  });
+  const btnComplete = Utils.qs('#btn-complete-sale');
+  if (btnComplete) {
+    btnComplete.addEventListener('click', async function() {
+      const items = carts[viewingCart];
+      if (!items.length) return;
+      if (!confirm('Selesaikan penjualan untuk Keranjang ' + viewingCart + '? Stok akan berkurang.')) return;
+      let okCount = 0;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const note = 'pay:' + it.pay + '|cart:' + viewingCart;
+        const res = await Api.sale({ product_id: it.product.id, qty: it.qty, note: note });
+        if (res && res.ok) okCount++;
+        else Utils.toast((res && res.error) || ('Gagal catat ' + it.product.name), 'error');
+      }
+      if (okCount) {
+        carts[viewingCart] = [];
+        updateCartBadges();
+        window.closeCartModal();
+        Utils.toast(okCount + ' item terjual', 'success');
+        loadAdminProducts();
+        loadStats();
+      }
+    });
+  }
 
-  // cart buttons in header
-  Utils.qsa('.admin-cart-btn').forEach(btn => {
-    btn.addEventListener('click', () => openCart(Number(btn.dataset.cart)));
+  Utils.qsa('.admin-cart-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      openCart(Number(btn.dataset.cart));
+    });
   });
 
   /* ========== LAPORAN HARIAN ========== */
+  function initReportDate() {
+    const dateInput = Utils.qs('#report-date');
+    if (dateInput && !dateInput.value) dateInput.value = Utils.today();
+  }
   async function showDailyReport() {
-    const today = Utils.today();
-    const res = await Api.call('mysales', { date: today });
+    initReportDate();
+    const dateInput = Utils.qs('#report-date');
+    const date = (dateInput && dateInput.value) ? dateInput.value : Utils.today();
+    const res = await Api.call('mysales', { date: date });
     const box = Utils.qs('#report-content');
+    if (!box) return;
     if (!res.ok || !res.sales) {
-      box.innerHTML = '<p>Gagal memuat laporan.</p>';
+      box.innerHTML = '<p style="color:var(--danger);">Gagal memuat laporan.</p>';
       Utils.qs('#modal-report').classList.add('show');
       return;
     }
@@ -905,7 +936,7 @@
     let totalQty = 0, totalMoney = 0;
     const byPay = { Cash: 0, QRIS: 0, Dana: 0, Gopay: 0 };
     const bySalesCash = {};
-    sales.forEach(s => {
+    sales.forEach(function(s) {
       const qty = Number(s.qty) || 0;
       const price = Number(s.price) || 10000;
       const money = qty * price;
@@ -921,30 +952,65 @@
         bySalesCash[name] = (bySalesCash[name] || 0) + money;
       }
     });
-    let html = `<p><strong>Total produk terjual:</strong> ${totalQty}</p>
-      <p><strong>Total uang masuk:</strong> ${Utils.formatRp(totalMoney)}</p>
-      <hr style="margin:0.75rem 0;">
-      <p><strong>Rincian pembayaran:</strong></p>
-      <ul style="margin:0.25rem 0 0.75rem 1.2rem;">
-        <li>Cash: ${Utils.formatRp(byPay.Cash || 0)}</li>
-        <li>QRIS: ${Utils.formatRp(byPay.QRIS || 0)}</li>
-        <li>Dana: ${Utils.formatRp(byPay.Dana || 0)}</li>
-        <li>Gopay: ${Utils.formatRp(byPay.Gopay || 0)}</li>
-      </ul>`;
-    if (Object.keys(bySalesCash).length) {
-      html += `<p><strong>Cash dipegang oleh:</strong></p><ul style="margin:0.25rem 0 0 1.2rem;">`;
-      for (const [name, amt] of Object.entries(bySalesCash)) {
-        html += `<li>${Utils.escapeHtml(name)}: ${Utils.formatRp(amt)}</li>`;
-      }
-      html += `</ul>`;
+
+    let cashDetail = '';
+    const cashNames = Object.keys(bySalesCash);
+    if (cashNames.length) {
+      cashDetail = '<div class="report-section"><h4>Cash dipegang oleh</h4><table class="report-table">';
+      cashNames.forEach(function(name) {
+        cashDetail += '<tr><td>' + Utils.escapeHtml(name) + '</td><td style="text-align:right;font-weight:600;">' + Utils.formatRp(bySalesCash[name]) + '</td></tr>';
+      });
+      cashDetail += '</table></div>';
     }
-    box.innerHTML = html || '<p>Belum ada penjualan hari ini.</p>';
-    Utils.qs('#modal-report').classList.add('show');
+
+    box.innerHTML =
+      '<div class="report-header">' +
+        '<div class="report-total">' +
+          '<div class="report-label">Total Uang Masuk</div>' +
+          '<div class="report-big">' + Utils.formatRp(totalMoney) + '</div>' +
+          '<div class="report-sub">' + totalQty + ' produk terjual</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="report-section"><h4>Rincian Pembayaran</h4>' +
+        '<table class="report-table">' +
+          '<tr><td>💵 Cash</td><td style="text-align:right;">' + Utils.formatRp(byPay.Cash || 0) + '</td></tr>' +
+          '<tr><td>📱 QRIS</td><td style="text-align:right;">' + Utils.formatRp(byPay.QRIS || 0) + '</td></tr>' +
+          '<tr><td>💙 Dana</td><td style="text-align:right;">' + Utils.formatRp(byPay.Dana || 0) + '</td></tr>' +
+          '<tr><td>💚 Gopay</td><td style="text-align:right;">' + Utils.formatRp(byPay.Gopay || 0) + '</td></tr>' +
+        '</table>' +
+      '</div>' +
+      cashDetail +
+      (sales.length === 0 ? '<p class="hint" style="text-align:center;margin-top:1rem;">Belum ada penjualan pada tanggal ini.</p>' : '');
+
+    const modal = Utils.qs('#modal-report');
+    if (modal) modal.classList.add('show');
   }
-  window.closeReportModal = () => Utils.qs('#modal-report').classList.remove('show');
-  Utils.qs('#btn-daily-report')?.addEventListener('click', showDailyReport);
+  window.closeReportModal = function() {
+    const m = Utils.qs('#modal-report');
+    if (m) m.classList.remove('show');
+  };
+  const btnReport = Utils.qs('#btn-daily-report');
+  if (btnReport) btnReport.addEventListener('click', showDailyReport);
+  const btnReportLoad = Utils.qs('#btn-report-load');
+  if (btnReportLoad) btnReportLoad.addEventListener('click', showDailyReport);
 
   updateCartBadges();
 
+  (async () => {
+    if (!(await ensureAuth())) return;
+    const slot = Utils.qs('#autorefresh-slot');
+    if (slot) AutoRefresh.mountSelect(slot);
+    loadStats().catch(function(){});
+    loadAdminProducts().catch(function(){});
+    loadProductsForSale().catch(function(){});
+    AutoRefresh.start(function() {
+      loadStats();
+      loadProductsForSale();
+      const active = Utils.qs('.tab.active') && Utils.qs('.tab.active').dataset.tab;
+      if (active === 'approve') loadPending();
+      if (active === 'products') loadAdminProducts();
+      if (active === 'preorders') loadPreOrders();
+      if (active === 'notif') loadNotif();
+    });
   })();
 })();
